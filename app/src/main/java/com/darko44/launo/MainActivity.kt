@@ -11,6 +11,7 @@ import android.content.Context
 import android.content.IntentFilter
 import android.app.DownloadManager
 import android.os.Environment
+import android.os.Build
 import android.database.Cursor
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -119,6 +120,10 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         downloadReceiverRegistered = true
         startQwenDownloadIfNeeded()
         startDownloadProgressUpdates()
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
         } else if (ttsReady) {
