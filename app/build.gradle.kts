@@ -11,8 +11,8 @@ android {
         applicationId = "com.darko44.launo"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "1.3"
+        versionCode = 48
+        versionName = "48"
         ndk {
             abiFilters += listOf("arm64-v8a")
         }
