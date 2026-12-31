@@ -307,20 +307,25 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun buildInterface() {
+        val density = resources.displayMetrics.density
+        fun dp(value: Int): Int = (value * density + 0.5f).toInt()
+        val compact = resources.configuration.screenHeightDp <= 760
         val bg = 0xFF080C16.toInt()
         val panel = 0xFF111827.toInt()
         val muted = 0xFF9AA8BA.toInt()
         val accent = 0xFF25D6C5.toInt()
-        fun rounded(color: Int, radius: Float = 22f) =
+
+        fun rounded(color: Int, radius: Float = 20f) =
             android.graphics.drawable.GradientDrawable().apply {
                 setColor(color)
-                cornerRadius = radius * resources.displayMetrics.density
+                cornerRadius = dp(radius.toInt()).toFloat()
             }
+
         fun iconButton(symbol: String, description: String, onClick: () -> Unit): Button =
             Button(this).apply {
                 text = symbol
                 contentDescription = description
-                textSize = 21f
+                textSize = 19f
                 setTextColor(android.graphics.Color.WHITE)
                 isAllCaps = false
                 minWidth = 0
@@ -328,16 +333,18 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 minHeight = 0
                 minimumHeight = 0
                 setPadding(0, 0, 0, 0)
-                background = rounded(0xFF1D2A3B.toInt(), 18f)
+                background = rounded(0xFF1D2A3B.toInt(), 16f)
                 stateListAnimator = null
                 setOnClickListener { onClick() }
             }
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(20, 24, 20, 16)
+            setPadding(dp(16), dp(10), dp(16), dp(10))
             setBackgroundColor(bg)
+            fitsSystemWindows = true
         }
+
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = android.view.Gravity.CENTER_VERTICAL
@@ -345,32 +352,32 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         brand.addView(TextView(this).apply {
             text = "LAUNO"
-            textSize = 29f
-            letterSpacing = 0.08f
+            textSize = 26f
+            letterSpacing = 0.07f
             typeface = android.graphics.Typeface.DEFAULT_BOLD
             setTextColor(android.graphics.Color.WHITE)
         })
         brand.addView(TextView(this).apply {
             text = "TON ASSISTANTE PERSONNELLE"
-            textSize = 10f
-            letterSpacing = 0.12f
+            textSize = 9f
+            letterSpacing = 0.10f
             setTextColor(muted)
         })
         val settings = iconButton("⚙", "Paramètres du PC GPU") { showPcServerSettings() }
         header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
-        header.addView(settings, LinearLayout.LayoutParams(48, 48))
+        header.addView(settings, LinearLayout.LayoutParams(dp(44), dp(44)))
         root.addView(header)
 
         face = ParticleFaceView(this).apply {
             contentDescription = "Visage animé de LAUNO"
-            layoutParams = LinearLayout.LayoutParams(-1, 150).apply { topMargin = 8 }
+            layoutParams = LinearLayout.LayoutParams(-1, dp(if (compact) 96 else 132))
         }
         root.addView(face)
 
         val statusCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(16, 12, 16, 12)
-            background = rounded(panel, 18f)
+            setPadding(dp(12), dp(9), dp(12), dp(9))
+            background = rounded(panel, 16f)
         }
         val statusHeader = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -378,8 +385,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
         statusHeader.addView(TextView(this).apply {
             text = "●  IA LOCALE QWEN 2.5"
-            textSize = 11f
-            letterSpacing = 0.05f
+            textSize = 10f
+            letterSpacing = 0.03f
             setTextColor(accent)
         }, LinearLayout.LayoutParams(0, -2, 1f))
         statusHeader.addView(TextView(this).apply {
@@ -390,9 +397,11 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         statusCard.addView(statusHeader)
         downloadLabel = TextView(this).apply {
             text = "Préparation du modèle IA…"
-            textSize = 11f
+            textSize = 10f
             setTextColor(muted)
-            setPadding(0, 8, 0, 5)
+            setPadding(0, dp(5), 0, dp(3))
+            maxLines = 2
+            ellipsize = android.text.TextUtils.TruncateAt.END
         }
         downloadProgress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 100
@@ -401,47 +410,56 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0xFF263447.toInt())
         }
         statusCard.addView(downloadLabel)
-        statusCard.addView(downloadProgress, LinearLayout.LayoutParams(-1, 5))
-        root.addView(statusCard, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 4 })
+        statusCard.addView(downloadProgress, LinearLayout.LayoutParams(-1, dp(4)))
+        root.addView(statusCard, LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = dp(5)
+        })
 
         val chatTitle = TextView(this).apply {
             text = "CONVERSATION"
             textSize = 10f
-            letterSpacing = 0.14f
+            letterSpacing = 0.12f
             setTextColor(muted)
-            setPadding(4, 16, 4, 4)
+            setPadding(dp(3), dp(9), dp(3), dp(4))
         }
         root.addView(chatTitle)
+
         conversation = TextView(this).apply {
-            textSize = 15f
+            textSize = 14f
+            setLineSpacing(dp(2).toFloat(), 1.0f)
             setTextColor(0xFFE7EDF6.toInt())
-            setPadding(16, 14, 16, 14)
+            setPadding(dp(13), dp(12), dp(13), dp(12))
             setTextIsSelectable(true)
-            background = rounded(0xFF101725.toInt(), 20f)
+            background = rounded(0xFF101725.toInt(), 17f)
         }
         scroll = ScrollView(this).apply {
             isFillViewport = true
             clipToPadding = false
-            addView(conversation)
-            layoutParams = LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = 4 }
+            overScrollMode = android.view.View.OVER_SCROLL_IF_CONTENT_SCROLLS
+            addView(conversation, ScrollView.LayoutParams(-1, -2))
+            layoutParams = LinearLayout.LayoutParams(-1, 0, 1f).apply {
+                topMargin = dp(3)
+            }
         }
         root.addView(scroll)
 
         val composer = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = android.view.Gravity.CENTER_VERTICAL
-            setPadding(12, 5, 5, 5)
-            background = rounded(0xFF172233.toInt(), 24f)
+            setPadding(dp(9), dp(4), dp(4), dp(4))
+            background = rounded(0xFF172233.toInt(), 22f)
         }
         input = EditText(this).apply {
             hint = "Écris à LAUNO…"
             setSingleLine(false)
+            minLines = 1
             maxLines = 3
             textSize = 14f
             setTextColor(android.graphics.Color.WHITE)
             setHintTextColor(muted)
-            setPadding(8, 8, 8, 8)
+            setPadding(dp(7), dp(7), dp(7), dp(7))
             background = android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT)
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEND or android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI
         }
         micButton = iconButton("🎙", "Parler à LAUNO") {
             if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
@@ -462,26 +480,31 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 restartingListening = false
                 handleMessage(message)
             }
-        }.apply { background = rounded(0xFF087F79.toInt(), 18f) }
+        }.apply { background = rounded(0xFF087F79.toInt(), 16f) }
         composer.addView(input, LinearLayout.LayoutParams(0, -2, 1f))
-        composer.addView(micButton, LinearLayout.LayoutParams(46, 46).apply { leftMargin = 5 })
-        composer.addView(send, LinearLayout.LayoutParams(46, 46).apply { leftMargin = 6 })
-        root.addView(composer, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 12 })
+        composer.addView(micButton, LinearLayout.LayoutParams(dp(42), dp(42)).apply { leftMargin = dp(3) })
+        composer.addView(send, LinearLayout.LayoutParams(dp(42), dp(42)).apply { leftMargin = dp(5) })
+        root.addView(composer, LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = dp(8)
+        })
 
         val quickActions = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = android.view.Gravity.CENTER
-            setPadding(0, 12, 0, 0)
+            setPadding(0, dp(7), 0, 0)
         }
         val agenda = iconButton("▦", "Ouvrir mon agenda") { requestCalendarAccess() }
         val pc = iconButton("⌘", "Connexion au PC GPU facultatif") { showPcServerSettings() }
-        val help = iconButton("?", "Aide LAUNO") { reply("Tu peux me parler avec le micro, m'écrire, consulter ton agenda ou configurer le PC GPU facultatif.") }
+        val help = iconButton("?", "Aide LAUNO") {
+            reply("Tu peux me parler avec le micro, m'écrire, consulter ton agenda ou configurer le PC GPU facultatif.")
+        }
         listOf(agenda, pc, help).forEachIndexed { index, button ->
-            quickActions.addView(button, LinearLayout.LayoutParams(0, 48, 1f).apply {
-                if (index > 0) leftMargin = 10
+            quickActions.addView(button, LinearLayout.LayoutParams(0, dp(42), 1f).apply {
+                if (index > 0) leftMargin = dp(8)
             })
         }
         root.addView(quickActions)
+        window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         setContentView(root)
     }
 
