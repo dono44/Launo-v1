@@ -51,6 +51,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private var currentDownloadSpeed = 0L
     private var tts: TextToSpeech? = null
     private var speechRecognizer: SpeechRecognizer? = null
+    private var ttsReady = false
+    private var listeningActive = false
+    private var restartingListening = false
     private val webExecutor = Executors.newSingleThreadExecutor()
     private val prefs by lazy { getSharedPreferences("launo_chat", MODE_PRIVATE) }
     private var downloadReceiverRegistered = false
@@ -94,7 +97,11 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         downloadReceiverRegistered = true
         startQwenDownloadIfNeeded()
         startDownloadProgressUpdates()
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startListening() else permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        } else if (ttsReady) {
+            startListening()
+        }
     }
 
 
@@ -435,22 +442,41 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             appendMessage("LAUNO", "Aucun service de reconnaissance vocale n'est disponible sur ce téléphone.")
             return
         }
-        speechRecognizer?.destroy()
-        speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this).also { recognizer ->
+        if (listeningActive || restartingListening || isFinishing || isDestroyed) return
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            appendMessage("LAUNO", "Autorise le microphone dans les paramètres Android pour utiliser la voix.")
+            return
+        }
+        if (speechRecognizer == null) speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this)
+        speechRecognizer?.also { recognizer ->
             recognizer.setRecognitionListener(object : android.speech.RecognitionListener {
-                override fun onReadyForSpeech(params: Bundle?) {}
+                override fun onReadyForSpeech(params: Bundle?) {
+                    listeningActive = true
+                    restartingListening = false
+                    runOnUiThread { if (!isFinishing) downloadLabel.text = downloadLabel.text.toString().substringBefore("\nÉtat vocal :") + "\nÉtat vocal : écoute active — dis LAUNO" }
+                }
                 override fun onBeginningOfSpeech() {}
                 override fun onRmsChanged(rmsdB: Float) {}
                 override fun onBufferReceived(buffer: ByteArray?) {}
-                override fun onEndOfSpeech() {}
+                override fun onEndOfSpeech() { listeningActive = false }
                 override fun onError(error: Int) {
-                    if (!isFinishing && error != SpeechRecognizer.ERROR_CLIENT) window.decorView.postDelayed({ if (!isFinishing) startListening() }, 1000L)
+                    listeningActive = false
+                    if (!isFinishing && !isDestroyed) {
+                        restartingListening = true
+                        window.decorView.postDelayed({
+                            restartingListening = false
+                            if (!isFinishing && !isDestroyed) startListening()
+                        }, 1200L)
+                    }
                 }
                 override fun onResults(results: Bundle?) {
+                    listeningActive = false
                     val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
                     if (!text.isNullOrBlank()) {
                         val command = text.replace(Regex("(?i)\\b(launo|lono)\\b[,\\s]*"), "").trim()
                         if (command.isBlank()) reply("Oui, je t'écoute.") else handleMessage(command)
+                    } else {
+                        startListening()
                     }
                 }
                 override fun onPartialResults(partialResults: Bundle?) {}
@@ -462,7 +488,13 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "fr-FR")
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
             }
-            recognizer.startListening(intent)
+            try {
+                recognizer.startListening(intent)
+            } catch (e: Exception) {
+                listeningActive = false
+                restartingListening = false
+                appendMessage("LAUNO", "Impossible de démarrer l'écoute vocale : ${e.message ?: "service vocal indisponible"}. Vérifie le service de reconnaissance vocale Android.")
+            }
         }
     }
 
@@ -503,12 +535,25 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
 
     override fun onInit(status: Int) {
-        if (status == TextToSpeech.SUCCESS) { tts?.language = Locale.FRANCE; if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startListening() }
+        if (status == TextToSpeech.SUCCESS) {
+            val languageResult = tts?.setLanguage(Locale.FRANCE) ?: TextToSpeech.LANG_NOT_SUPPORTED
+            ttsReady = languageResult != TextToSpeech.LANG_MISSING_DATA && languageResult != TextToSpeech.LANG_NOT_SUPPORTED
+            if (ttsReady && ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                startListening()
+            } else if (!ttsReady) {
+                runOnUiThread { if (!isFinishing) appendMessage("LAUNO", "La voix française n'est pas installée dans le moteur vocal Android.") }
+            }
+        } else {
+            runOnUiThread { if (!isFinishing) appendMessage("LAUNO", "Le moteur vocal Android n'a pas démarré.") }
+        }
     }
 
     override fun onDestroy() {
         uiHandler.removeCallbacksAndMessages(null)
+        listeningActive = false
+        restartingListening = false
         speechRecognizer?.destroy()
+        speechRecognizer = null
         if (downloadReceiverRegistered) unregisterReceiver(qwenDownloadReceiver)
         webExecutor.shutdownNow()
         tts?.stop()
