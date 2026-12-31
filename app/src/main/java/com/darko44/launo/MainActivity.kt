@@ -20,6 +20,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import java.net.URLEncoder
+import java.util.concurrent.Executors
+import org.jsoup.Jsoup
 import java.util.Locale
 
 class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
@@ -29,6 +31,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private lateinit var scroll: ScrollView
     private var tts: TextToSpeech? = null
     private var speechRecognizer: SpeechRecognizer? = null
+    private val webExecutor = Executors.newSingleThreadExecutor()
     private val prefs by lazy { getSharedPreferences("launo_chat", MODE_PRIVATE) }
 
     private val permissionLauncher =
@@ -142,11 +145,46 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun openWebSearch(query: String) {
-        try {
-            val encoded = URLEncoder.encode(query, "UTF-8")
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://duckduckgo.com/?q=$encoded")))
-        } catch (_: Exception) {
-            appendMessage("LAUNO", "Impossible d'ouvrir le navigateur. Vérifie ta connexion Internet.")
+        appendMessage("LAUNO", "Je recherche sur le Web et je récupère les premiers résultats…")
+        webExecutor.execute {
+            try {
+                val searchUrl = "https://html.duckduckgo.com/html/?q=" + URLEncoder.encode(query, "UTF-8")
+                val searchDoc = Jsoup.connect(searchUrl)
+                    .userAgent("Mozilla/5.0 (Android 13; LAUNO)")
+                    .timeout(15000)
+                    .get()
+                val links = searchDoc.select("a.result__a").take(5)
+                val output = StringBuilder()
+                if (links.isEmpty()) {
+                    output.append("Aucun résultat exploitable n'a été retourné. Vérifie la connexion ou réessaie avec d'autres mots-clés.")
+                } else {
+                    output.append("Résultats Web pour : ").append(query).append("\\n\\n")
+                    links.forEachIndexed { index, link ->
+                        val url = link.absUrl("href")
+                        output.append(index + 1).append(". ").append(link.text()).append("\\n")
+                        output.append(url).append("\\n")
+                        if (index == 0 && url.startsWith("http")) {
+                            try {
+                                val page = Jsoup.connect(url)
+                                    .userAgent("Mozilla/5.0 (Android 13; LAUNO)")
+                                    .timeout(12000)
+                                    .get()
+                                page.select("script,style,nav,footer,header,noscript").remove()
+                                val text = page.body()?.text().orEmpty().take(3500)
+                                if (text.isNotBlank()) output.append("\\nExtrait de la première page :\\n").append(text)
+                            } catch (_: Exception) {
+                                output.append("\\nLa page principale n'a pas pu être extraite.")
+                            }
+                        }
+                        output.append("\\n\\n")
+                    }
+                }
+                runOnUiThread { appendMessage("LAUNO – Recherche Web", output.toString()) }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    appendMessage("LAUNO", "La recherche Web a échoué : ${e.message ?: "connexion indisponible"}.")
+                }
+            }
         }
     }
 
@@ -205,6 +243,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     override fun onDestroy() {
         speechRecognizer?.destroy()
+        webExecutor.shutdownNow()
         tts?.stop()
         tts?.shutdown()
         super.onDestroy()
