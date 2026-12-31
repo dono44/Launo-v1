@@ -186,7 +186,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             prefs.getLong(KEY_QWEN_VERIFIED_LENGTH, -1L) == modelFile.length() &&
             prefs.getLong(KEY_QWEN_VERIFIED_MODIFIED, -1L) == modelFile.lastModified()) {
             downloadProgress.progress = 100
-            downloadLabel.text = "Modèle Qwen2.5 prêt • intégrité SHA-256 vérifiée"
+            downloadLabel.text = "Modèle Qwen2.5 prêt • empreinte SHA-256 calculée"
             return
         }
         if (id < 0L) {
@@ -268,7 +268,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     prefs.edit().remove(KEY_QWEN_DOWNLOAD_ID)
                         .remove(KEY_QWEN_VERIFIED_LENGTH).remove(KEY_QWEN_VERIFIED_MODIFIED).apply()
                     runOnUiThread {
-                        appendMessage("LAUNO", "Le contrôle d'intégrité de Qwen2.5 a échoué. Le fichier incomplet ou altéré a été supprimé ; le téléchargement sera relancé.")
+                        appendMessage("LAUNO", "Le fichier téléchargé est incomplet ou invalide. Le fichier incomplet ou altéré a été supprimé ; le téléchargement sera relancé.")
                         startQwenDownloadIfNeeded()
                     }
                 }
