@@ -11,7 +11,6 @@ import android.os.Bundle
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
-import android.view.Gravity
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -27,6 +26,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private lateinit var conversation: TextView
     private lateinit var input: EditText
     private lateinit var face: ParticleFaceView
+    private lateinit var scroll: ScrollView
     private var tts: TextToSpeech? = null
     private var speechRecognizer: SpeechRecognizer? = null
     private val prefs by lazy { getSharedPreferences("launo_chat", MODE_PRIVATE) }
@@ -41,8 +41,10 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         super.onCreate(savedInstanceState)
         tts = TextToSpeech(this, this)
         buildInterface()
-        conversation.text = prefs.getString("history",
-            "LAUNO : Bonjour ! Je suis LAUNO. Tu peux discuter, utiliser ma voix ou me demander une recherche Internet.").orEmpty()
+        conversation.text = prefs.getString(
+            "history",
+            "LAUNO : Bonjour ! Je suis LAUNO. Tu peux discuter, utiliser ma voix ou me demander une recherche Internet."
+        ).orEmpty()
     }
 
     private fun buildInterface() {
@@ -66,7 +68,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             setTextColor(-1)
             setPadding(12, 12, 12, 12)
         }
-        val scroll = ScrollView(this).apply {
+        scroll = ScrollView(this).apply {
             addView(conversation)
             layoutParams = LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = 20 }
         }
@@ -78,12 +80,18 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
         val send = Button(this).apply {
             text = "Envoyer"
-            setOnClickListener { handleMessage(input.text.toString()); input.setText("") }
+            setOnClickListener {
+                handleMessage(input.text.toString())
+                input.setText("")
+            }
         }
         val voice = Button(this).apply {
             text = "Parler"
             setOnClickListener {
-                if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                if (ContextCompat.checkSelfPermission(
+                        this@MainActivity, Manifest.permission.RECORD_AUDIO
+                    ) == PackageManager.PERMISSION_GRANTED
+                ) {
                     startListening()
                 } else permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
             }
@@ -118,13 +126,16 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         val lower = message.lowercase(Locale.FRENCH)
         when {
             lower.contains("internet") || lower.startsWith("recherche ") || lower.startsWith("cherche ") -> {
-                val query = message.replace(Regex("(?i)^(recherche|cherche)( sur internet)?\\s*"), "")
-                    .ifBlank { message }
+                val query = message.replace(
+                    Regex("(?i)^(recherche|cherche)( sur internet)?\\s*"), ""
+                ).ifBlank { message }
                 appendMessage("LAUNO", "Je lance une recherche Internet pour : $query")
                 openWebSearch(query)
             }
-            lower.contains("bonjour") || lower.contains("salut") -> reply("Bonjour ! Que puis-je faire pour toi ? Tu peux me demander une recherche Internet.")
-            lower.contains("qui es-tu") -> reply("Je suis LAUNO, ton assistante Android. Mes fonctions IA avancées sont encore en cours d'intégration.")
+            lower.contains("bonjour") || lower.contains("salut") ->
+                reply("Bonjour ! Que puis-je faire pour toi ? Tu peux me demander une recherche Internet.")
+            lower.contains("qui es-tu") ->
+                reply("Je suis LAUNO, ton assistante Android. Mes fonctions IA avancées sont encore en cours d'intégration.")
             lower.contains("launo") || lower.contains("lono") -> reply("Je suis là !")
             else -> reply("J'ai bien reçu ton message. Mon moteur IA local n'est pas encore intégré. Tu peux déjà me demander une recherche Internet.")
         }
@@ -152,7 +163,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 override fun onRmsChanged(rmsdB: Float) {}
                 override fun onBufferReceived(buffer: ByteArray?) {}
                 override fun onEndOfSpeech() {}
-                override fun onError(error: Int) { appendMessage("LAUNO", "Je n'ai pas compris ou la reconnaissance vocale a échoué (code $error).") }
+                override fun onError(error: Int) {
+                    appendMessage("LAUNO", "Je n'ai pas compris ou la reconnaissance vocale a échoué (code $error).")
+                }
                 override fun onResults(results: Bundle?) {
                     val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
                     if (!text.isNullOrBlank()) {
@@ -181,9 +194,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun appendMessage(who: String, message: String) {
-        val line = "$who : $message"
-        conversation.append("\\n\\n$line")
+        conversation.append("\n\n$who : $message")
         prefs.edit().putString("history", conversation.text.toString()).apply()
+        scroll.post { scroll.fullScroll(ScrollView.FOCUS_DOWN) }
     }
 
     override fun onInit(status: Int) {
