@@ -25,7 +25,6 @@ import android.widget.ScrollView
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.ContextCompat
 import java.net.URLEncoder
 import java.util.concurrent.Executors
 import org.jsoup.Jsoup
