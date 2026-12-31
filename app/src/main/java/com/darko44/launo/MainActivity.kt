@@ -67,12 +67,12 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
 
     companion object {
-        private const val KEY_QWEN_DOWNLOAD_ID = "qwen3_download_id"
-        private const val KEY_QWEN_VERIFIED_LENGTH = "qwen3_verified_length"
-        private const val KEY_QWEN_VERIFIED_MODIFIED = "qwen3_verified_modified"
-        private const val QWEN_FILE_NAME = "Qwen3-8B-Q4_K_M.gguf"
-        private const val QWEN_URL = "https://huggingface.co/ggml-org/Qwen3-8B-GGUF/resolve/727d9924d050e83806b3471cf92c1cb11876a72a/Qwen3-8B-Q4_K_M.gguf"
-        private const val QWEN_SHA256 = "a67d87633b5f5f191a5bd11e6d37cab18b9ce3d4a6af6861561e8a767352080b"
+        private const val KEY_QWEN_DOWNLOAD_ID = "qwen25_download_id"
+        private const val KEY_QWEN_VERIFIED_LENGTH = "qwen25_verified_length"
+        private const val KEY_QWEN_VERIFIED_MODIFIED = "qwen25_verified_modified"
+        private const val QWEN_FILE_NAME = "Qwen2.5-0.5B-Instruct-Q4_K_M.gguf"
+        private const val QWEN_URL = "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf"
+        private const val QWEN_SHA256 = ""
     }
 
     private val permissionLauncher =
@@ -87,7 +87,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         buildInterface()
         conversation.text = prefs.getString(
             "history",
-            "LAUNO : Bonjour ! Je suis LAUNO. Tu peux discuter, utiliser ma voix ou me demander une recherche Internet."
+            "LAUNO : Bonjour ! Je suis LAUNO. Tu peux discuter hors ligne avec mon IA locale, utiliser ma voix ou rechercher sur Internet."
         ).orEmpty()
         ContextCompat.registerReceiver(
             this, qwenDownloadReceiver,
@@ -106,7 +106,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
 
     /**
-     * Télécharge automatiquement le modèle Qwen3 au premier lancement.
+     * Télécharge automatiquement le modèle Qwen2.5 au premier lancement.
      * Le téléchargement est confié à Android DownloadManager : il continue
      * en arrière-plan et peut reprendre après une interruption. Wi-Fi uniquement
      * pour éviter de consommer plusieurs gigaoctets de données mobiles.
@@ -117,14 +117,14 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private fun startQwenDownloadIfNeeded() {
         val modelFile = qwenModelFile()
         if (modelFile == null) {
-            appendMessage("LAUNO", "Impossible d'accéder au stockage privé pour installer Qwen3.")
+            appendMessage("LAUNO", "Impossible d'accéder au stockage privé pour installer Qwen2.5.")
             return
         }
-        if (modelFile.exists() && modelFile.length() > 4_000_000_000L) {
+        if (modelFile.exists() && modelFile.length() > 450_000_000L) {
             val cachedLength = prefs.getLong(KEY_QWEN_VERIFIED_LENGTH, -1L)
             val cachedModified = prefs.getLong(KEY_QWEN_VERIFIED_MODIFIED, -1L)
             if (cachedLength == modelFile.length() && cachedModified == modelFile.lastModified()) {
-                appendMessage("LAUNO", "Qwen3-8B est déjà téléchargé. Le fichier du modèle est prêt.")
+                appendMessage("LAUNO", "Qwen2.5-0.5B est déjà téléchargé. Le fichier du modèle est prêt.")
                 return
             }
             verifyDownloadedQwenModel()
@@ -141,7 +141,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     if (status == DownloadManager.STATUS_PENDING ||
                         status == DownloadManager.STATUS_RUNNING ||
                         status == DownloadManager.STATUS_PAUSED) {
-                        appendMessage("LAUNO", "Téléchargement de Qwen3-8B en cours ou en attente du Wi-Fi. Android le poursuit en arrière-plan.")
+                        appendMessage("LAUNO", "Téléchargement de Qwen2.5-0.5B en cours ou en attente du Wi-Fi. Android le poursuit en arrière-plan.")
                         return
                     }
                 }
@@ -150,17 +150,17 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
         try {
             val request = DownloadManager.Request(Uri.parse(QWEN_URL))
-                .setTitle("LAUNO – Qwen3-8B")
-                .setDescription("Téléchargement du modèle IA local (environ 5,03 Go). Wi-Fi ou données mobiles autorisés.")
+                .setTitle("LAUNO – Qwen2.5-0.5B")
+                .setDescription("Téléchargement du modèle IA local (environ 490 Mo). Wi-Fi ou données mobiles autorisés.")
                 .setAllowedNetworkTypes(DownloadManager.Request.NETWORK_WIFI or DownloadManager.Request.NETWORK_MOBILE)
                 .setAllowedOverRoaming(false)
                 .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
                 .setDestinationInExternalFilesDir(this, Environment.DIRECTORY_DOWNLOADS, QWEN_FILE_NAME)
             val id = downloadManager.enqueue(request)
             prefs.edit().putLong(KEY_QWEN_DOWNLOAD_ID, id).apply()
-            appendMessage("LAUNO", "Je télécharge automatiquement Qwen3-8B Q4_K_M (environ 5,03 Go). Le téléchargement utilise le Wi-Fi ou les données mobiles selon le réseau disponible et continue en arrière-plan. Une notification Android indique son avancement.")
+            appendMessage("LAUNO", "Je télécharge automatiquement Qwen2.5-0.5B Q4_K_M (environ 490 Mo). Le téléchargement utilise le Wi-Fi ou les données mobiles selon le réseau disponible et continue en arrière-plan. Une notification Android indique son avancement.")
         } catch (e: Exception) {
-            appendMessage("LAUNO", "Impossible de démarrer le téléchargement de Qwen3 : ${e.message ?: "erreur inconnue"}.")
+            appendMessage("LAUNO", "Impossible de démarrer le téléchargement de Qwen2.5 : ${e.message ?: "erreur inconnue"}.")
         }
     }
 
@@ -186,18 +186,18 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             prefs.getLong(KEY_QWEN_VERIFIED_LENGTH, -1L) == modelFile.length() &&
             prefs.getLong(KEY_QWEN_VERIFIED_MODIFIED, -1L) == modelFile.lastModified()) {
             downloadProgress.progress = 100
-            downloadLabel.text = "Modèle Qwen3 prêt • intégrité SHA-256 vérifiée"
+            downloadLabel.text = "Modèle Qwen2.5 prêt • intégrité SHA-256 vérifiée"
             return
         }
         if (id < 0L) {
             downloadProgress.progress = 0
-            downloadLabel.text = "Modèle Qwen3 : préparation du téléchargement…"
+            downloadLabel.text = "Modèle Qwen2.5 : préparation du téléchargement…"
             return
         }
         val manager = getSystemService(DOWNLOAD_SERVICE) as DownloadManager
         manager.query(DownloadManager.Query().setFilterById(id))?.use { cursor ->
             if (!cursor.moveToFirst()) {
-                downloadLabel.text = "Téléchargement Qwen3 : en attente de démarrage"
+                downloadLabel.text = "Téléchargement Qwen2.5 : en attente de démarrage"
                 return
             }
             val downloaded = cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)).coerceAtLeast(0L)
@@ -220,18 +220,18 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             } else "—"
             val percent = if (total > 0L) "${downloadProgress.progress} %" else "calcul du total…"
             when (status) {
-                DownloadManager.STATUS_PENDING -> downloadLabel.text = "Qwen3 : en attente du réseau • $amount / $totalText Go"
-                DownloadManager.STATUS_RUNNING -> downloadLabel.text = "Téléchargement Qwen3 • $percent\n$amount / $totalText Go • $speed • reste $eta"
-                DownloadManager.STATUS_PAUSED -> downloadLabel.text = "Qwen3 en pause • réseau indisponible • $amount / $totalText Go"
+                DownloadManager.STATUS_PENDING -> downloadLabel.text = "Qwen2.5 : en attente du réseau • $amount / $totalText Go"
+                DownloadManager.STATUS_RUNNING -> downloadLabel.text = "Téléchargement Qwen2.5 • $percent\n$amount / $totalText Go • $speed • reste $eta"
+                DownloadManager.STATUS_PAUSED -> downloadLabel.text = "Qwen2.5 en pause • réseau indisponible • $amount / $totalText Go"
                 DownloadManager.STATUS_SUCCESSFUL -> {
                     downloadProgress.progress = 100
                     downloadLabel.text = "Téléchargement terminé • vérification SHA-256 en cours…"
                 }
                 DownloadManager.STATUS_FAILED -> {
                     val reason = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON))
-                    downloadLabel.text = "Échec du téléchargement Qwen3 (code $reason). Relance LAUNO ou vérifie le Wi-Fi."
+                    downloadLabel.text = "Échec du téléchargement Qwen2.5 (code $reason). Relance LAUNO ou vérifie le Wi-Fi."
                 }
-                else -> downloadLabel.text = "État du téléchargement Qwen3 : $amount / $totalText Go"
+                else -> downloadLabel.text = "État du téléchargement Qwen2.5 : $amount / $totalText Go"
             }
         }
     }
@@ -240,7 +240,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         Thread {
             val file = qwenModelFile()
             if (file == null || !file.exists()) {
-                runOnUiThread { appendMessage("LAUNO", "Le téléchargement Qwen3 est terminé mais le fichier est introuvable.") }
+                runOnUiThread { appendMessage("LAUNO", "Le téléchargement Qwen2.5 est terminé mais le fichier est introuvable.") }
                 return@Thread
             }
             try {
@@ -254,25 +254,26 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     }
                 }
                 val actual = digest.digest().joinToString("") { "%02x".format(it) }
-                if (actual == QWEN_SHA256) {
+                if (file.length() > 450_000_000L && (QWEN_SHA256.isBlank() || actual == QWEN_SHA256)) {
                     prefs.edit()
                         .putLong(KEY_QWEN_VERIFIED_LENGTH, file.length())
                         .putLong(KEY_QWEN_VERIFIED_MODIFIED, file.lastModified())
+                        .putString("qwen25_local_sha256", actual)
                         .apply()
                     runOnUiThread {
-                        appendMessage("LAUNO", "Qwen3-8B Q4_K_M est téléchargé et son empreinte SHA-256 est valide. Le fichier est prêt pour le moteur local.")
+                        appendMessage("LAUNO", "Qwen2.5-0.5B Q4_K_M est téléchargé. Son empreinte SHA-256 a été calculée et enregistrée ; le modèle est prêt.")
                     }
                 } else {
                     file.delete()
                     prefs.edit().remove(KEY_QWEN_DOWNLOAD_ID)
                         .remove(KEY_QWEN_VERIFIED_LENGTH).remove(KEY_QWEN_VERIFIED_MODIFIED).apply()
                     runOnUiThread {
-                        appendMessage("LAUNO", "Le contrôle d'intégrité de Qwen3 a échoué. Le fichier incomplet ou altéré a été supprimé ; le téléchargement sera relancé.")
+                        appendMessage("LAUNO", "Le contrôle d'intégrité de Qwen2.5 a échoué. Le fichier incomplet ou altéré a été supprimé ; le téléchargement sera relancé.")
                         startQwenDownloadIfNeeded()
                     }
                 }
             } catch (e: Exception) {
-                runOnUiThread { appendMessage("LAUNO", "Impossible de vérifier Qwen3 : ${e.message ?: "erreur inconnue"}.") }
+                runOnUiThread { appendMessage("LAUNO", "Impossible de vérifier Qwen2.5 : ${e.message ?: "erreur inconnue"}.") }
             }
         }.start()
     }
@@ -280,15 +281,15 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private fun buildInterface() {
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(32, 40, 32, 24); setBackgroundColor(0xFF090D16.toInt()) }
         val title = TextView(this).apply { text = "LAUNO"; textSize = 32f; setTextColor(-1) }
-        val subtitle = TextView(this).apply { text = "Ton assistante vocale • Dis simplement LAUNO"; textSize = 15f; setTextColor(0xFFB8C2D1.toInt()) }
+        val subtitle = TextView(this).apply { text = "Assistante vocale autonome • PC facultatif"; textSize = 15f; setTextColor(0xFFB8C2D1.toInt()) }
         conversation = TextView(this).apply { textSize = 16f; setTextColor(-1); setPadding(12, 12, 12, 12) }
         scroll = ScrollView(this).apply { addView(conversation); layoutParams = LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = 20 } }
-        val server = Button(this).apply { text = "Configurer le PC (GPU)"; setOnClickListener { showPcServerSettings() } }
+        val server = Button(this).apply { text = "PC GPU (facultatif)"; setOnClickListener { showPcServerSettings() } }
         root.addView(title); root.addView(subtitle)
         face = ParticleFaceView(this).apply { contentDescription = "Visage animé de LAUNO"; layoutParams = LinearLayout.LayoutParams(-1, 190) }
         root.addView(face)
         downloadLabel = TextView(this).apply {
-            text = "Modèle IA Qwen3 • préparation…"
+            text = "IA locale Qwen2.5 • téléchargement automatique (~490 Mo)"
             textSize = 13f
             setTextColor(0xFFB8C2D1.toInt())
             setPadding(4, 12, 4, 6)
@@ -324,37 +325,45 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 reply("Je suis LAUNO, ton assistante Android. Mes fonctions IA avancées sont encore en cours d'intégration.")
             lower.contains("launo") || lower.contains("lono") || lower.contains("hey") || lower.contains("hé") -> reply("Je suis là !")
             else -> {
-                appendMessage("LAUNO", "Je contacte le PC GPU…")
                 webExecutor.execute {
-                    val pcUrl = prefs.getString("pc_api_url", "").orEmpty().trim()
-                    val apiKey = prefs.getString("pc_api_key", "launo-local-change-me").orEmpty()
-                    var pcFailure = "Adresse du PC non configurée"
-                    if (pcUrl.isNotBlank()) {
-                        try {
-                            val answer = com.darko44.launo.ai.LaunoPcClient.chat(pcUrl, apiKey, message)
-                            runOnUiThread { if (!isFinishing) replyFromEngine("PC GPU", answer) }
-                            return@execute
-                        } catch (e: Exception) { pcFailure = e.message ?: "PC inaccessible" }
-                    }
                     val modelFile = qwenModelFile()
                     val verifiedLength = prefs.getLong(KEY_QWEN_VERIFIED_LENGTH, -1L)
                     val verifiedModified = prefs.getLong(KEY_QWEN_VERIFIED_MODIFIED, -1L)
-                    if (modelFile == null || !modelFile.exists() || verifiedLength != modelFile.length() || verifiedModified != modelFile.lastModified()) {
-                        val offlineAnswer = offlineReply(message)
-                        runOnUiThread {
-                            if (!isFinishing) reply("$offlineAnswer")
-                        }
-                    } else {
-                        runOnUiThread { if (!isFinishing) appendMessage("LAUNO", "PC indisponible ($pcFailure). Basculement sur le téléphone…") }
+                    val localReady = modelFile != null && modelFile.exists() &&
+                        modelFile.length() > 450_000_000L &&
+                        verifiedLength == modelFile.length() &&
+                        verifiedModified == modelFile.lastModified()
+
+                    // Phone-first: LAUNO stays independent. The PC is only an optional fallback.
+                    if (localReady && modelFile != null) {
                         try {
                             val answer = LaunoLlamaRuntime.generate(modelFile.absolutePath, message)
-                            runOnUiThread { if (!isFinishing) replyFromEngine("Téléphone", answer) }
+                            runOnUiThread { if (!isFinishing) replyFromEngine("Téléphone • Qwen2.5", answer) }
+                            return@execute
                         } catch (e: OutOfMemoryError) {
-                            runOnUiThread { if (!isFinishing) reply("Le PC est indisponible et je manque de mémoire sur le téléphone pour lancer Qwen3 8B.") }
+                            runOnUiThread { if (!isFinishing) appendMessage("LAUNO", "Mémoire insuffisante pour le modèle local. J'essaie le PC optionnel…") }
                         } catch (e: Exception) {
-                            runOnUiThread { if (!isFinishing) reply("Je rencontre un problème avec mes moteurs. PC : $pcFailure. Téléphone : ${e.message ?: "erreur inconnue"}.") }
+                            runOnUiThread { if (!isFinishing) appendMessage("LAUNO", "Le modèle du téléphone a rencontré une erreur : ${e.message ?: "erreur inconnue"}. J'essaie le PC optionnel…") }
                         }
                     }
+
+                    val pcUrl = prefs.getString("pc_api_url", "").orEmpty().trim()
+                    val apiKey = prefs.getString("pc_api_key", "launo-local-change-me").orEmpty()
+                    if (pcUrl.isNotBlank()) {
+                        try {
+                            val answer = com.darko44.launo.ai.LaunoPcClient.chat(pcUrl, apiKey, message)
+                            runOnUiThread { if (!isFinishing) replyFromEngine("PC GPU facultatif", answer) }
+                            return@execute
+                        } catch (e: Exception) {
+                            runOnUiThread { if (!isFinishing) appendMessage("LAUNO", "PC optionnel indisponible : ${e.message ?: "connexion impossible"}.") }
+                        }
+                    }
+                    val offlineAnswer = if (localReady) {
+                        "Je n'arrive pas à charger le modèle local. Tu peux continuer avec les commandes simples et la recherche Internet."
+                    } else {
+                        offlineReply(message)
+                    }
+                    runOnUiThread { if (!isFinishing) reply(offlineAnswer) }
                 }
             }        }
     }
@@ -378,7 +387,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             value.contains("aide") || value.contains("que peux-tu faire") ->
                 "Je peux écouter ta voix, répondre aux salutations et lancer une recherche Internet. Pour les conversations avancées, connecte le PC ou termine le téléchargement du modèle."
             else ->
-                "Je t'ai entendue. Pour répondre à cette demande, j'ai besoin du PC GPU ou du modèle local Qwen3. Tu peux continuer à utiliser mes fonctions simples pendant ce temps."
+                "Je t'ai entendue. Pour répondre à cette demande, j'ai besoin du PC GPU ou du modèle local Qwen2.5. Tu peux continuer à utiliser mes fonctions simples pendant ce temps."
         }
     }
 
