@@ -18,7 +18,11 @@ class MainActivity : AppCompatActivity() {
         Manifest.permission.READ_CALENDAR,
         Manifest.permission.WRITE_CALENDAR,
         Manifest.permission.CALL_PHONE,
-        Manifest.permission.READ_PHONE_STATE
+        Manifest.permission.READ_PHONE_STATE,
+        Manifest.permission.READ_SMS,
+        Manifest.permission.RECEIVE_SMS,
+        Manifest.permission.SEND_SMS,
+        Manifest.permission.READ_CALL_LOG
     ).apply {
         if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
     }
@@ -26,7 +30,7 @@ class MainActivity : AppCompatActivity() {
     private val permissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
             val granted = result.filterValues { it }.keys
-            statusText?.text = "Autorisations accordées : ${granted.size}/${result.size}.\nLes SMS et certaines fonctions téléphoniques nécessitent une activation dédiée dans Android."
+            statusText?.text = "Autorisations accordées : ${granted.size}/${result.size}.\nPour lire et gérer les SMS, Android peut exiger que LAUNO soit définie comme application SMS par défaut. Les appels peuvent aussi nécessiter une confirmation supplémentaire."
         }
 
     private var statusText: TextView? = null
@@ -69,7 +73,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
         val disclaimer = TextView(this).apply {
-            text = "\nVersion initiale de développement. Le moteur IA local, la reconnaissance vocale, la lecture et l'envoi SMS, les appels et l'agenda seront intégrés et testés dans les prochaines étapes. Aucune communication n'est envoyée automatiquement par cette base."
+            text = "\nLAUNO demande les autorisations SMS et téléphone uniquement après ton action. Android peut réserver la lecture et la gestion complète des SMS à l’application SMS par défaut. Cette version de base ne lit ni n’envoie encore de SMS et ne passe pas d’appel automatiquement."
             textSize = 12f
             setTextColor(android.graphics.Color.LTGRAY)
         }
