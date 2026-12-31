@@ -340,7 +340,10 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     val verifiedLength = prefs.getLong(KEY_QWEN_VERIFIED_LENGTH, -1L)
                     val verifiedModified = prefs.getLong(KEY_QWEN_VERIFIED_MODIFIED, -1L)
                     if (modelFile == null || !modelFile.exists() || verifiedLength != modelFile.length() || verifiedModified != modelFile.lastModified()) {
-                        runOnUiThread { if (!isFinishing) reply("Je ne peux pas encore répondre. Le PC est indisponible ($pcFailure) et le modèle local du téléphone n'est pas prêt. Vérifie le téléchargement de Qwen3 ou la connexion au PC.") }
+                        val offlineAnswer = offlineReply(message)
+                        runOnUiThread {
+                            if (!isFinishing) reply("$offlineAnswer")
+                        }
                     } else {
                         runOnUiThread { if (!isFinishing) appendMessage("LAUNO", "PC indisponible ($pcFailure). Basculement sur le téléphone…") }
                         try {
@@ -356,6 +359,28 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             }        }
     }
 
+
+    /**
+     * Réponses de base disponibles sans PC et sans modèle GGUF.
+     * Elles permettent à LAUNO de rester utilisable pendant le téléchargement.
+     */
+    private fun offlineReply(raw: String): String {
+        val value = raw.lowercase(Locale.FRENCH).trim()
+        return when {
+            value.contains("bonjour") || value.contains("salut") || value.contains("coucou") ->
+                "Bonjour ! Je suis là. Mon mode intelligent est encore en préparation, mais je peux déjà répondre aux demandes simples."
+            value.contains("comment vas-tu") || value.contains("ça va") || value.contains("ca va") ->
+                "Je vais bien, merci ! Et toi ?"
+            value.contains("qui es-tu") || value.contains("ton nom") ->
+                "Je suis LAUNO, ton assistante vocale."
+            value.contains("quelle heure") || value.contains("heure est-il") ->
+                "Je ne peux pas lire l'heure pour le moment. Active l'accès à l'horloge de ton téléphone."
+            value.contains("aide") || value.contains("que peux-tu faire") ->
+                "Je peux écouter ta voix, répondre aux salutations et lancer une recherche Internet. Pour les conversations avancées, connecte le PC ou termine le téléchargement du modèle."
+            else ->
+                "Je t'ai entendue. Pour répondre à cette demande, j'ai besoin du PC GPU ou du modèle local Qwen3. Tu peux continuer à utiliser mes fonctions simples pendant ce temps."
+        }
+    }
 
     private fun replyFromEngine(engine: String, message: String) {
         appendMessage("LAUNO [$engine]", message)
