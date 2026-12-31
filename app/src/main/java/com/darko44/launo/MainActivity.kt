@@ -24,6 +24,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.app.AlertDialog
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import java.net.URLEncoder
@@ -224,6 +225,11 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 input.setText("")
             }
         }
+        val server = Button(this).apply {
+            text = "Configurer le PC (GPU)"
+            setOnClickListener { showPcServerSettings() }
+        }
+        root.addView(server)
         val voice = Button(this).apply {
             text = "Parler"
             setOnClickListener {
@@ -320,28 +326,73 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 reply("Je suis LAUNO, ton assistante Android. Mes fonctions IA avancées sont encore en cours d'intégration.")
             lower.contains("launo") || lower.contains("lono") -> reply("Je suis là !")
             else -> {
-                val modelFile = qwenModelFile()
-                val verifiedLength = prefs.getLong(KEY_QWEN_VERIFIED_LENGTH, -1L)
-                val verifiedModified = prefs.getLong(KEY_QWEN_VERIFIED_MODIFIED, -1L)
-                if (modelFile == null || !modelFile.exists() ||
-                    verifiedLength != modelFile.length() ||
-                    verifiedModified != modelFile.lastModified()) {
-                    reply("Le modèle Qwen3 n'est pas encore prêt ou vérifié. Connecte le téléphone au Wi-Fi et attends la fin du téléchargement.")
-                } else {
-                    appendMessage("LAUNO", "Je réfléchis avec Qwen3 en local…")
-                    webExecutor.execute {
+                appendMessage("LAUNO", "Je contacte le PC GPU…")
+                webExecutor.execute {
+                    val pcUrl = prefs.getString("pc_api_url", "").orEmpty().trim()
+                    val apiKey = prefs.getString("pc_api_key", "launo-local-change-me").orEmpty()
+                    var pcFailure = "Adresse du PC non configurée"
+                    if (pcUrl.isNotBlank()) {
+                        try {
+                            val answer = com.darko44.launo.ai.LaunoPcClient.chat(pcUrl, apiKey, message)
+                            runOnUiThread { if (!isFinishing) replyFromEngine("PC GPU", answer) }
+                            return@execute
+                        } catch (e: Exception) { pcFailure = e.message ?: "PC inaccessible" }
+                    }
+                    val modelFile = qwenModelFile()
+                    val verifiedLength = prefs.getLong(KEY_QWEN_VERIFIED_LENGTH, -1L)
+                    val verifiedModified = prefs.getLong(KEY_QWEN_VERIFIED_MODIFIED, -1L)
+                    if (modelFile == null || !modelFile.exists() || verifiedLength != modelFile.length() || verifiedModified != modelFile.lastModified()) {
+                        runOnUiThread { if (!isFinishing) appendMessage("LAUNO", "PC GPU indisponible ($pcFailure) et modèle local du téléphone non prêt.") }
+                    } else {
+                        runOnUiThread { if (!isFinishing) appendMessage("LAUNO", "PC indisponible ($pcFailure). Basculement sur le téléphone…") }
                         try {
                             val answer = LaunoLlamaRuntime.generate(modelFile.absolutePath, message)
-                            runOnUiThread { if (!isFinishing) reply(answer) }
+                            runOnUiThread { if (!isFinishing) replyFromEngine("Téléphone", answer) }
                         } catch (e: OutOfMemoryError) {
-                            runOnUiThread { if (!isFinishing) appendMessage("LAUNO", "Le téléphone n'a pas assez de mémoire disponible pour charger Qwen3 8B. Ferme les autres applications puis réessaie.") }
+                            runOnUiThread { if (!isFinishing) appendMessage("LAUNO", "Le PC est indisponible et le téléphone manque de mémoire pour Qwen3 8B.") }
                         } catch (e: Exception) {
-                            runOnUiThread { if (!isFinishing) appendMessage("LAUNO", "Le moteur local n'a pas pu démarrer : ${e.message ?: "erreur inconnue"}.") }
+                            runOnUiThread { if (!isFinishing) appendMessage("LAUNO", "Les deux moteurs ont échoué. PC : $pcFailure. Téléphone : ${e.message ?: "erreur inconnue"}.") }
                         }
                     }
                 }
+            }        }
+    }
+
+
+    private fun replyFromEngine(engine: String, message: String) {
+        appendMessage("LAUNO [$engine]", message)
+        face.setSpeaking(true)
+        tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "launo_reply_" + engine)
+        window.decorView.postDelayed({ if (!isFinishing) face.setSpeaking(false) }, 3500L)
+    }
+
+    private fun showPcServerSettings() {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(32, 12, 32, 0) }
+        val urlInput = EditText(this).apply { hint = "http://192.168.1.25:8789"; setSingleLine(true); setText(prefs.getString("pc_api_url", "")) }
+        val keyInput = EditText(this).apply { hint = "Clé API"; setSingleLine(true); setText(prefs.getString("pc_api_key", "launo-local-change-me")) }
+        box.addView(TextView(this).apply { text = "Adresse du serveur PC (sans /v1/chat/completions)" })
+        box.addView(urlInput)
+        box.addView(TextView(this).apply { text = "Clé API" })
+        box.addView(keyInput)
+        AlertDialog.Builder(this).setTitle("Connexion au PC GPU").setView(box)
+            .setPositiveButton("Enregistrer") { _, _ ->
+                var url = urlInput.text.toString().trim().trimEnd('/')
+                if (url.endsWith("/v1/chat/completions")) url = url.removeSuffix("/v1/chat/completions")
+                prefs.edit().putString("pc_api_url", url).putString("pc_api_key", keyInput.text.toString().trim()).apply()
+                appendMessage("LAUNO", "Serveur PC enregistré : $url. Le PC sera prioritaire, le téléphone sera le secours.")
             }
-        }
+            .setNeutralButton("Tester") { _, _ ->
+                val url = urlInput.text.toString().trim().trimEnd('/')
+                val key = keyInput.text.toString().trim()
+                webExecutor.execute {
+                    try {
+                        com.darko44.launo.ai.LaunoPcClient.health(url, key)
+                        runOnUiThread { appendMessage("LAUNO", "Le serveur PC répond.") }
+                    } catch (e: Exception) {
+                        runOnUiThread { appendMessage("LAUNO", "Test PC échoué : ${e.message}") }
+                    }
+                }
+            }.setNegativeButton("Annuler", null).show()
     }
 
     private fun openWebSearch(query: String) {
