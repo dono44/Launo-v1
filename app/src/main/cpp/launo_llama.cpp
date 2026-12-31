@@ -93,7 +93,7 @@ Java_com_darko44_launo_ai_LaunoLlamaRuntime_nativeGenerate(
     if (!load_model(path, error)) return env->NewStringUTF(error.c_str());
 
     const std::string prompt =
-        "<|im_start|>system\nTu es LAUNO, une assistante IA utile. Tu réponds toujours en français, clairement et honnêtement.\n<|im_end|>\n"
+        "<|im_start|>system\nTu es LAUNO, une assistante vocale personnelle utile, chaleureuse et concise. Tu réponds toujours en français naturel. Tu donnes des réponses pratiques, structurées et honnêtes. Tu n'inventes jamais une action, une recherche ou un accès au téléphone. Si tu ne sais pas, tu le dis. Le téléphone est ton moteur principal ; un PC peut être utilisé en option par l'application.\n<|im_end|>\n"
         "<|im_start|>user\n" + user + "\n<|im_end|>\n<|im_start|>assistant\n";
     const llama_vocab * vocab = llama_model_get_vocab(g_model);
     std::vector<llama_token> prompt_tokens;
@@ -108,7 +108,7 @@ Java_com_darko44_launo_ai_LaunoLlamaRuntime_nativeGenerate(
     if (llama_decode(g_context, batch) != 0) return env->NewStringUTF("Échec du traitement du prompt par llama.cpp.");
 
     std::string answer;
-    for (int i = 0; i < 256; ++i) {
+    for (int i = 0; i < 192; ++i) {
         const llama_token token = llama_sampler_sample(g_sampler, g_context, -1);
         if (llama_vocab_is_eog(vocab, token)) break;
         answer += token_piece(vocab, token);
