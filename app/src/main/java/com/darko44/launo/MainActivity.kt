@@ -188,122 +188,15 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun buildInterface() {
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(32, 40, 32, 24)
-            setBackgroundColor(0xFF090D16.toInt())
-        }
-        val title = TextView(this).apply {
-            text = "LAUNO"
-            textSize = 32f
-            setTextColor(-1)
-        }
-        val subtitle = TextView(this).apply {
-            text = "Ton assistante • Launo / Lono"
-            textSize = 15f
-            setTextColor(0xFFB8C2D1.toInt())
-        }
-        conversation = TextView(this).apply {
-            textSize = 16f
-            setTextColor(-1)
-            setPadding(12, 12, 12, 12)
-        }
-        scroll = ScrollView(this).apply {
-            addView(conversation)
-            layoutParams = LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = 20 }
-        }
-        input = EditText(this).apply {
-            hint = "Écris à LAUNO…"
-            setTextColor(-1)
-            setHintTextColor(0xFF9AA4B2.toInt())
-            setSingleLine(false)
-        }
-        val send = Button(this).apply {
-            text = "Envoyer"
-            setOnClickListener {
-                handleMessage(input.text.toString())
-                input.setText("")
-            }
-        }
-        val server = Button(this).apply {
-            text = "Configurer le PC (GPU)"
-            setOnClickListener { showPcServerSettings() }
-        }
-        root.addView(server)
-        val voice = Button(this).apply {
-            text = "Parler"
-            setOnClickListener {
-                if (ContextCompat.checkSelfPermission(
-                        this@MainActivity, Manifest.permission.RECORD_AUDIO
-                    ) == PackageManager.PERMISSION_GRANTED
-                ) {
-                    startListening()
-                } else permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-            }
-        }
-        val web = Button(this).apply {
-            text = "Rechercher sur Internet"
-            setOnClickListener {
-                val query = input.text.toString().trim()
-                if (query.isNotEmpty()) openWebSearch(query)
-                else appendMessage("LAUNO", "Écris ce que tu veux rechercher sur Internet.")
-            }
-        }
-        root.addView(title)
-        root.addView(subtitle)
-        face = ParticleFaceView(this).apply {
-            contentDescription = "Visage de LAUNO animé en particules"
-            layoutParams = LinearLayout.LayoutParams(-1, 190)
-        }
-        root.addView(face)
-        root.addView(scroll)
-        root.addView(input)
-        root.addView(send)
-        root.addView(voice)
-        root.addView(web)
-        val contacts = Button(this).apply {
-            text = "Choisir un contact"
-            setOnClickListener {
-                val pick = Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI)
-                if (pick.resolveActivity(packageManager) != null) {
-                    startActivityForResult(pick, 4401)
-                } else appendMessage("LAUNO", "Aucune application de contacts compatible n'est disponible.")
-            }
-        }
-        val call = Button(this).apply {
-            text = "Appeler le numéro saisi"
-            setOnClickListener {
-                val number = input.text.toString().trim()
-                if (number.isBlank()) appendMessage("LAUNO", "Saisis un numéro de téléphone.")
-                else startActivity(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", number, null)))
-            }
-        }
-        val sms = Button(this).apply {
-            text = "Préparer un SMS"
-            setOnClickListener {
-                val parts = input.text.toString().trim().split(Regex("\\s+"), limit = 2)
-                if (parts.size < 2) appendMessage("LAUNO", "Saisis : numéro puis message, séparés par un espace.")
-                else {
-                    val intent = Intent(Intent.ACTION_SENDTO, Uri.fromParts("smsto", parts[0], null))
-                    intent.putExtra("sms_body", parts[1])
-                    startActivity(intent)
-                }
-            }
-        }
-        val calendar = Button(this).apply {
-            text = "Créer un rendez-vous"
-            setOnClickListener {
-                val titleText = input.text.toString().trim()
-                val intent = Intent(Intent.ACTION_INSERT).setData(android.provider.CalendarContract.Events.CONTENT_URI)
-                intent.putExtra(android.provider.CalendarContract.Events.TITLE, titleText.ifBlank { "Rendez-vous avec LAUNO" })
-                if (intent.resolveActivity(packageManager) != null) startActivity(intent)
-                else appendMessage("LAUNO", "Aucune application d'agenda compatible n'est disponible.")
-            }
-        }
-        root.addView(contacts)
-        root.addView(call)
-        root.addView(sms)
-        root.addView(calendar)
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(32, 40, 32, 24); setBackgroundColor(0xFF090D16.toInt()) }
+        val title = TextView(this).apply { text = "LAUNO"; textSize = 32f; setTextColor(-1) }
+        val subtitle = TextView(this).apply { text = "Ton assistante vocale • Dis simplement LAUNO"; textSize = 15f; setTextColor(0xFFB8C2D1.toInt()) }
+        conversation = TextView(this).apply { textSize = 16f; setTextColor(-1); setPadding(12, 12, 12, 12) }
+        scroll = ScrollView(this).apply { addView(conversation); layoutParams = LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = 20 } }
+        val server = Button(this).apply { text = "Configurer le PC (GPU)"; setOnClickListener { showPcServerSettings() } }
+        root.addView(title); root.addView(subtitle)
+        face = ParticleFaceView(this).apply { contentDescription = "Visage animé de LAUNO"; layoutParams = LinearLayout.LayoutParams(-1, 190) }
+        root.addView(face); root.addView(scroll); root.addView(server)
         setContentView(root)
     }
 
