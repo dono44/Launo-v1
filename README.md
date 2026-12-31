@@ -55,3 +55,7 @@ Aucun token GitHub, mot de passe, clé privée ou secret SMTP ne doit être ajou
 
 ## État de la reconstruction ARM64
 Le visage animé et l'interface Android sont en cours d'intégration. Le moteur de langage local, la reconnaissance Vosk, la synthèse Piper, l'écoute du mot-clé en arrière-plan et les intégrations SMS/appels restent des chantiers séparés. La présence d'un composant ou d'une permission dans le projet ne signifie pas que la fonction est déjà opérationnelle.
+
+
+## Recherche Web intégrée (version 1.2 en préparation)
+Le bouton de recherche utilise Jsoup pour interroger la page HTML de DuckDuckGo, afficher jusqu'à cinq liens et tenter d'extraire un court texte de la première page. La recherche et l'extraction sont exécutées hors du thread UI. Cette fonction nécessite Internet. Elle ne constitue pas encore une synthèse par le modèle IA local : Qwen/llama.cpp n'est pas intégré.
