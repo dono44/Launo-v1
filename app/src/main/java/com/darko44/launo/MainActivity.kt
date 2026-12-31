@@ -16,12 +16,15 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.ContactsContract
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import android.app.AlertDialog
@@ -40,6 +43,12 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private lateinit var input: EditText
     private lateinit var face: ParticleFaceView
     private lateinit var scroll: ScrollView
+    private lateinit var downloadLabel: TextView
+    private lateinit var downloadProgress: ProgressBar
+    private val uiHandler = Handler(Looper.getMainLooper())
+    private var lastDownloadedBytes = 0L
+    private var lastProgressTime = 0L
+    private var currentDownloadSpeed = 0L
     private var tts: TextToSpeech? = null
     private var speechRecognizer: SpeechRecognizer? = null
     private val webExecutor = Executors.newSingleThreadExecutor()
@@ -84,6 +93,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         )
         downloadReceiverRegistered = true
         startQwenDownloadIfNeeded()
+        startDownloadProgressUpdates()
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startListening() else permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
     }
 
@@ -147,6 +157,78 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
     }
 
+    /**
+     * Affiche dans l'application la progression réelle fournie par Android DownloadManager.
+     * Le suivi continue pendant que l'écran LAUNO est visible.
+     */
+    private fun startDownloadProgressUpdates() {
+        val update = object : Runnable {
+            override fun run() {
+                if (isFinishing || isDestroyed) return
+                refreshDownloadProgress()
+                uiHandler.postDelayed(this, 1000L)
+            }
+        }
+        uiHandler.post(update)
+    }
+
+    private fun refreshDownloadProgress() {
+        val modelFile = qwenModelFile()
+        val id = prefs.getLong(KEY_QWEN_DOWNLOAD_ID, -1L)
+        if (modelFile != null && modelFile.exists() &&
+            prefs.getLong(KEY_QWEN_VERIFIED_LENGTH, -1L) == modelFile.length() &&
+            prefs.getLong(KEY_QWEN_VERIFIED_MODIFIED, -1L) == modelFile.lastModified()) {
+            downloadProgress.progress = 100
+            downloadLabel.text = "Modèle Qwen3 prêt • intégrité SHA-256 vérifiée"
+            return
+        }
+        if (id < 0L) {
+            downloadProgress.progress = 0
+            downloadLabel.text = "Modèle Qwen3 : préparation du téléchargement…"
+            return
+        }
+        val manager = getSystemService(DOWNLOAD_SERVICE) as DownloadManager
+        manager.query(DownloadManager.Query().setFilterById(id))?.use { cursor ->
+            if (!cursor.moveToFirst()) {
+                downloadLabel.text = "Téléchargement Qwen3 : en attente de démarrage"
+                return
+            }
+            val downloaded = cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)).coerceAtLeast(0L)
+            val total = cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
+            val status = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+            val now = System.currentTimeMillis()
+            if (lastProgressTime > 0L && now > lastProgressTime && downloaded >= lastDownloadedBytes) {
+                currentDownloadSpeed = ((downloaded - lastDownloadedBytes) * 1000L) / (now - lastProgressTime)
+            }
+            lastDownloadedBytes = downloaded
+            lastProgressTime = now
+            if (total > 0L) downloadProgress.progress = ((downloaded * 100L) / total).toInt().coerceIn(0, 100)
+            val amount = String.format(Locale.FRANCE, "%.2f", downloaded / 1_000_000_000.0)
+            val totalText = if (total > 0L) String.format(Locale.FRANCE, "%.2f", total / 1_000_000_000.0) else "?"
+            val speed = if (currentDownloadSpeed > 0L) String.format(Locale.FRANCE, "%.1f Mo/s", currentDownloadSpeed / 1_000_000.0) else "calcul…"
+            val eta = if (total > downloaded && currentDownloadSpeed > 0L) {
+                val seconds = (total - downloaded) / currentDownloadSpeed
+                val minutes = seconds / 60L
+                if (minutes >= 60L) "${minutes / 60} h ${minutes % 60} min" else "${minutes} min"
+            } else "—"
+            val percent = if (total > 0L) "${downloadProgress.progress} %" else "calcul du total…"
+            when (status) {
+                DownloadManager.STATUS_PENDING -> downloadLabel.text = "Qwen3 : en attente du Wi-Fi • $amount / $totalText Go"
+                DownloadManager.STATUS_RUNNING -> downloadLabel.text = "Téléchargement Qwen3 • $percent\n$amount / $totalText Go • $speed • reste $eta"
+                DownloadManager.STATUS_PAUSED -> downloadLabel.text = "Qwen3 en pause • Wi-Fi/réseau requis • $amount / $totalText Go"
+                DownloadManager.STATUS_SUCCESSFUL -> {
+                    downloadProgress.progress = 100
+                    downloadLabel.text = "Téléchargement terminé • vérification SHA-256 en cours…"
+                }
+                DownloadManager.STATUS_FAILED -> {
+                    val reason = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON))
+                    downloadLabel.text = "Échec du téléchargement Qwen3 (code $reason). Relance LAUNO ou vérifie le Wi-Fi."
+                }
+                else -> downloadLabel.text = "État du téléchargement Qwen3 : $amount / $totalText Go"
+            }
+        }
+    }
+
     private fun verifyDownloadedQwenModel() {
         Thread {
             val file = qwenModelFile()
@@ -197,7 +279,22 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         val server = Button(this).apply { text = "Configurer le PC (GPU)"; setOnClickListener { showPcServerSettings() } }
         root.addView(title); root.addView(subtitle)
         face = ParticleFaceView(this).apply { contentDescription = "Visage animé de LAUNO"; layoutParams = LinearLayout.LayoutParams(-1, 190) }
-        root.addView(face); root.addView(scroll); root.addView(server)
+        root.addView(face)
+        downloadLabel = TextView(this).apply {
+            text = "Modèle IA Qwen3 • préparation…"
+            textSize = 13f
+            setTextColor(0xFFB8C2D1.toInt())
+            setPadding(4, 12, 4, 6)
+        }
+        downloadProgress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            progress = 0
+            layoutParams = LinearLayout.LayoutParams(-1, 14).apply { bottomMargin = 8 }
+        }
+        root.addView(downloadLabel)
+        root.addView(downloadProgress)
+        root.addView(scroll)
+        root.addView(server)
         setContentView(root)
     }
 
@@ -405,6 +502,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
 
     override fun onDestroy() {
+        uiHandler.removeCallbacksAndMessages(null)
         speechRecognizer?.destroy()
         if (downloadReceiverRegistered) unregisterReceiver(qwenDownloadReceiver)
         webExecutor.shutdownNow()
