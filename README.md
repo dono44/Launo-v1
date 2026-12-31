@@ -31,3 +31,18 @@ Ouvrir l'onglet **Actions**, lancer **Build LAUNO Android ARM64**, puis téléch
 
 ## Confidentialité
 Aucun token GitHub, mot de passe, clé privée ou secret SMTP ne doit être ajouté au dépôt. L'accès aux SMS/appels doit rester explicite, révocable et conforme aux règles Android et Google Play.
+
+
+## Fonctions actuellement ajoutées
+- Écran de conversation simple avec historique local conservé sur le téléphone.
+- Saisie de messages et réponses de base (ce n'est pas encore un modèle IA).
+- Bouton de reconnaissance vocale en français utilisant le service de reconnaissance installé sur Android.
+- Synthèse vocale française via le moteur Android installé.
+- Recherche Internet : ouverture d'une recherche DuckDuckGo dans le navigateur du téléphone.
+- Les mots « Launo » et « Lono » sont reconnus par le composant de correspondance lorsqu'ils sont présents dans une transcription.
+
+## Limites importantes
+- L'accès Internet est utilisé pour ouvrir des recherches Web. LAUNO n'analyse pas encore elle-même les pages et ne possède pas encore un moteur de recherche intégré.
+- La reconnaissance vocale actuelle dépend du service STT Android et peut utiliser un service réseau selon la configuration du téléphone ; elle n'est pas garantie hors ligne.
+- Il n'y a pas encore de moteur conversationnel Qwen3/llama.cpp embarqué, d'écoute permanente du mot d'activation, ni d'intégration fonctionnelle des SMS/appels.
+- Le bouton « Parler » lance une session de reconnaissance à la demande ; il ne garde pas le microphone ouvert en arrière-plan.
