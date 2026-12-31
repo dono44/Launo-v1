@@ -28,6 +28,7 @@ import android.os.Looper
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -700,11 +701,34 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun speakAsLauno(message: String, utteranceId: String) {
+        face.setSpeaking(true)
+        tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+            override fun onStart(id: String?) {
+                runOnUiThread { if (!isFinishing) face.setSpeaking(true) }
+            }
+            override fun onDone(id: String?) {
+                runOnUiThread {
+                    if (!isFinishing) {
+                        face.setSpeaking(false)
+                        startListening()
+                    }
+                }
+            }
+            @Deprecated("Deprecated in Android API")
+            override fun onError(id: String?) {
+                runOnUiThread { if (!isFinishing) face.setSpeaking(false) }
+            }
+        })
+        val result = tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+        if (result == TextToSpeech.ERROR) {
+            face.setSpeaking(false)
+        }
+    }
+
     private fun replyFromEngine(engine: String, message: String) {
         appendMessage("LAUNO [$engine]", message)
-        face.setSpeaking(true)
-        tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "launo_reply_" + engine)
-        window.decorView.postDelayed({ if (!isFinishing) { face.setSpeaking(false); startListening() } }, 3500L)
+        speakAsLauno(message, "launo_reply_" + engine)
     }
 
     private fun showPcServerSettings() {
@@ -868,16 +892,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun reply(message: String) {
-        if (::micButton.isInitialized) micButton.text = "🎙 PARLER"
+        if (::micButton.isInitialized) micButton.text = "🎙"
         appendMessage("LAUNO", message)
-        face.setSpeaking(true)
-        tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "launo_reply")
-        window.decorView.postDelayed({
-            if (!isFinishing) {
-                face.setSpeaking(false)
-                startListening()
-            }
-        }, 3500L)
+        speakAsLauno(message, "launo_reply")
     }
 
     private fun appendMessage(who: String, message: String) {
