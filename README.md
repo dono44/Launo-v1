@@ -46,3 +46,12 @@ Aucun token GitHub, mot de passe, clé privée ou secret SMTP ne doit être ajou
 - La reconnaissance vocale actuelle dépend du service STT Android et peut utiliser un service réseau selon la configuration du téléphone ; elle n'est pas garantie hors ligne.
 - Il n'y a pas encore de moteur conversationnel Qwen3/llama.cpp embarqué, d'écoute permanente du mot d'activation, ni d'intégration fonctionnelle des SMS/appels.
 - Le bouton « Parler » lance une session de reconnaissance à la demande ; il ne garde pas le microphone ouvert en arrière-plan.
+
+
+## Interface animée Android
+- Un visage graphique LAUNO dessiné nativement sur Android avec 35 316 particules.
+- Animation de pulsation et variation lumineuse pendant les réponses vocales.
+- Le rendu est effectué avec Canvas et ne nécessite pas de ressource graphique distante.
+
+## État de la reconstruction ARM64
+Le visage animé et l'interface Android sont en cours d'intégration. Le moteur de langage local, la reconnaissance Vosk, la synthèse Piper, l'écoute du mot-clé en arrière-plan et les intégrations SMS/appels restent des chantiers séparés. La présence d'un composant ou d'une permission dans le projet ne signifie pas que la fonction est déjà opérationnelle.
