@@ -66,6 +66,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private val webExecutor = Executors.newSingleThreadExecutor()
     private val prefs by lazy { getSharedPreferences("launo_chat", MODE_PRIVATE) }
     private var downloadReceiverRegistered = false
+    private var pendingContactAction: String? = null
+    private var pendingContactName: String = ""
+    private var pendingContactBody: String = ""
     private val qwenDownloadReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action != DownloadManager.ACTION_DOWNLOAD_COMPLETE) return
@@ -88,6 +91,18 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             if (granted) startListening()
             else appendMessage("LAUNO", "Le microphone n'a pas été autorisé.")
+        }
+
+    private val contactsPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            val action = pendingContactAction
+            val name = pendingContactName
+            val body = pendingContactBody
+            pendingContactAction = null
+            pendingContactName = ""
+            pendingContactBody = ""
+            if (granted && action != null) resolveContactAndContinue(name, action, body)
+            else appendMessage("LAUNO", "L'accès aux contacts a été refusé. Autorise-le dans les paramètres Android pour utiliser les noms de tes contacts.")
         }
 
     private val calendarPermissionLauncher =
@@ -507,12 +522,18 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         val lower = message.lowercase(Locale.FRENCH)
         when {
             lower.startsWith("appelle ") || lower.startsWith("appeler ") || lower.startsWith("téléphone ") || lower.startsWith("telephone ") -> {
-                val number = message.replace(Regex("(?i)^(appelle|appeler|téléphone|telephone)\\s*"), "").trim()
-                showCallDialog(number)
+                val contactName = message.replace(Regex("(?i)^(appelle|appeler|téléphone|telephone)\\s*"), "").trim()
+                if (contactName.matches(Regex("[+0-9() .-]{5,}"))) showCallDialog(contactName)
+                else requestContactAction(contactName, "call")
                 return
             }
             lower.startsWith("sms ") || lower.startsWith("envoie un sms") || lower.startsWith("envoie un message") || lower.startsWith("envoi un sms") -> {
-                showSmsComposer()
+                val cleaned = message.replace(Regex("(?i)^(sms|envoie un sms à|envoie un sms a|envoie un message à|envoie un message a|envoi un sms à|envoi un sms a)\\s*"), "").trim()
+                val split = cleaned.split(Regex("\\s*[:;]\\s*"), limit = 2)
+                val contactName = split.firstOrNull().orEmpty().trim()
+                val body = split.getOrNull(1).orEmpty().trim()
+                if (contactName.matches(Regex("[+0-9() .-]{5,}"))) showSmsComposer(contactName, body)
+                else requestContactAction(contactName, "sms", body)
                 return
             }
             lower.contains("agenda") || lower.contains("mes rendez-vous") || lower.contains("mes rendez vous") -> {
@@ -734,16 +755,18 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             .show()
     }
 
-    private fun showSmsComposer() {
+    private fun showSmsComposer(prefillNumber: String = "", initialBody: String = "") {
         val numberInput = EditText(this).apply {
             hint = "Numéro du destinataire"
             inputType = android.text.InputType.TYPE_CLASS_PHONE
             setSingleLine(true)
+            setText(prefillNumber)
         }
         val messageInput = EditText(this).apply {
             hint = "Ton message"
             minLines = 3
             maxLines = 5
+            setText(initialBody)
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
         }
         val panel = LinearLayout(this).apply {
@@ -774,6 +797,63 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             }
             .setNegativeButton("Annuler", null)
             .show()
+    }
+
+    private data class LaunoContact(val name: String, val number: String)
+
+    private fun requestContactAction(name: String, action: String, body: String = "") {
+        if (name.isBlank()) {
+            appendMessage("LAUNO", "Dis-moi le nom du contact, par exemple : « appelle maman » ou « envoie un SMS à maman : coucou ».")
+            return
+        }
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) {
+            resolveContactAndContinue(name, action, body)
+        } else {
+            pendingContactName = name
+            pendingContactAction = action
+            pendingContactBody = body
+            contactsPermissionLauncher.launch(Manifest.permission.READ_CONTACTS)
+        }
+    }
+
+    private fun resolveContactAndContinue(name: String, action: String, body: String) {
+        val matches = mutableListOf<LaunoContact>()
+        try {
+            val projection = arrayOf(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER)
+            val selection = "${ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME} LIKE ?"
+            contentResolver.query(ContactsContract.CommonDataKinds.Phone.CONTENT_URI, projection, selection, arrayOf("%$name%"),
+                "${ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME} ASC")?.use { cursor ->
+                val nameIndex = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
+                val numberIndex = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.NUMBER)
+                while (cursor.moveToNext()) {
+                    val contactName = cursor.getString(nameIndex).orEmpty()
+                    val number = cursor.getString(numberIndex).orEmpty()
+                    if (number.isNotBlank() && matches.none { it.number == number }) matches.add(LaunoContact(contactName, number))
+                }
+            }
+        } catch (e: Exception) {
+            appendMessage("LAUNO", "Impossible de lire les contacts : ${e.message ?: "erreur inconnue"}.")
+            return
+        }
+        when (matches.size) {
+            0 -> appendMessage("LAUNO", "Je n'ai trouvé aucun numéro pour « $name ». Vérifie le nom dans tes contacts.")
+            1 -> confirmContactAction(matches.first(), action, body)
+            else -> AlertDialog.Builder(this).setTitle("Quel contact veux-tu utiliser ?")
+                .setItems(matches.map { "${it.name} — ${it.number}" }.toTypedArray()) { _, which ->
+                    confirmContactAction(matches[which], action, body)
+                }.setNegativeButton("Annuler", null).show()
+        }
+    }
+
+    private fun confirmContactAction(contact: LaunoContact, action: String, body: String) {
+        if (action == "call") {
+            AlertDialog.Builder(this).setTitle("Appeler ${contact.name} ?")
+                .setMessage("Numéro : ${contact.number}\nAndroid ouvrira l'application Téléphone. Tu confirmeras l'appel.")
+                .setPositiveButton("Continuer") { _, _ ->
+                    try { startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(contact.number)))) }
+                    catch (e: Exception) { appendMessage("LAUNO", "Impossible d'ouvrir le téléphone : ${e.message ?: "erreur inconnue"}.") }
+                }.setNegativeButton("Annuler", null).show()
+        } else showSmsComposer(contact.number, body)
     }
 
     private fun offlineReply(raw: String): String {
