@@ -84,6 +84,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         )
         downloadReceiverRegistered = true
         startQwenDownloadIfNeeded()
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startListening() else permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
     }
 
 
@@ -256,7 +257,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         appendMessage("LAUNO [$engine]", message)
         face.setSpeaking(true)
         tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "launo_reply_" + engine)
-        window.decorView.postDelayed({ if (!isFinishing) face.setSpeaking(false) }, 3500L)
+        window.decorView.postDelayed({ if (!isFinishing) { face.setSpeaking(false); startListening() } }, 3500L)
     }
 
     private fun showPcServerSettings() {
@@ -346,13 +347,13 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 override fun onBufferReceived(buffer: ByteArray?) {}
                 override fun onEndOfSpeech() {}
                 override fun onError(error: Int) {
-                    appendMessage("LAUNO", "Je n'ai pas compris ou la reconnaissance vocale a échoué (code $error).")
+                    if (!isFinishing && error != SpeechRecognizer.ERROR_CLIENT) window.decorView.postDelayed({ if (!isFinishing) startListening() }, 1000L)
                 }
                 override fun onResults(results: Bundle?) {
                     val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
                     if (!text.isNullOrBlank()) {
-                        if (WakeWordMatcher.containsWakeWord(text)) reply("Oui, je t'écoute. Tu as dit : $text")
-                        else handleMessage(text)
+                        val command = text.replace(Regex("(?i)\\b(launo|lono)\\b[,\\s]*"), "").trim()
+                        if (command.isBlank()) reply("Oui, je t'écoute.") else handleMessage(command)
                     }
                 }
                 override fun onPartialResults(partialResults: Bundle?) {}
@@ -400,7 +401,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
 
     override fun onInit(status: Int) {
-        if (status == TextToSpeech.SUCCESS) tts?.language = Locale.FRANCE
+        if (status == TextToSpeech.SUCCESS) { tts?.language = Locale.FRANCE; if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startListening() }
     }
 
     override fun onDestroy() {
