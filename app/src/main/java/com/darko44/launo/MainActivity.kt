@@ -7,6 +7,7 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.provider.ContactsContract
 import android.os.Bundle
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -119,6 +120,49 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         root.addView(send)
         root.addView(voice)
         root.addView(web)
+        val contacts = Button(this).apply {
+            text = "Choisir un contact"
+            setOnClickListener {
+                val pick = Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI)
+                if (pick.resolveActivity(packageManager) != null) {
+                    startActivityForResult(pick, 4401)
+                } else appendMessage("LAUNO", "Aucune application de contacts compatible n'est disponible.")
+            }
+        }
+        val call = Button(this).apply {
+            text = "Appeler le numéro saisi"
+            setOnClickListener {
+                val number = input.text.toString().trim()
+                if (number.isBlank()) appendMessage("LAUNO", "Saisis un numéro de téléphone.")
+                else startActivity(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", number, null)))
+            }
+        }
+        val sms = Button(this).apply {
+            text = "Préparer un SMS"
+            setOnClickListener {
+                val parts = input.text.toString().trim().split(Regex("\\s+"), limit = 2)
+                if (parts.size < 2) appendMessage("LAUNO", "Saisis : numéro puis message, séparés par un espace.")
+                else {
+                    val intent = Intent(Intent.ACTION_SENDTO, Uri.fromParts("smsto", parts[0], null))
+                    intent.putExtra("sms_body", parts[1])
+                    startActivity(intent)
+                }
+            }
+        }
+        val calendar = Button(this).apply {
+            text = "Créer un rendez-vous"
+            setOnClickListener {
+                val titleText = input.text.toString().trim()
+                val intent = Intent(Intent.ACTION_INSERT).setData(android.provider.CalendarContract.Events.CONTENT_URI)
+                intent.putExtra(android.provider.CalendarContract.Events.TITLE, titleText.ifBlank { "Rendez-vous avec LAUNO" })
+                if (intent.resolveActivity(packageManager) != null) startActivity(intent)
+                else appendMessage("LAUNO", "Aucune application d'agenda compatible n'est disponible.")
+            }
+        }
+        root.addView(contacts)
+        root.addView(call)
+        root.addView(sms)
+        root.addView(calendar)
         setContentView(root)
     }
 
@@ -235,6 +279,24 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         conversation.append("\n\n$who : $message")
         prefs.edit().putString("history", conversation.text.toString()).apply()
         scroll.post { scroll.fullScroll(ScrollView.FOCUS_DOWN) }
+    }
+
+
+    @Deprecated("Activity result API retained for compatibility with the contact picker")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 4401 && resultCode == RESULT_OK) {
+            val uri = data?.data ?: return
+            val projection = arrayOf(ContactsContract.CommonDataKinds.Phone.NUMBER, ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
+            contentResolver.query(uri, projection, null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val name = cursor.getString(1).orEmpty()
+                    val number = cursor.getString(0).orEmpty()
+                    input.setText(number)
+                    appendMessage("LAUNO", "Contact sélectionné : $name ($number). Tu peux préparer un appel ou un SMS.")
+                }
+            }
+        }
     }
 
     override fun onInit(status: Int) {
