@@ -2,6 +2,7 @@ package com.darko44.launo
 
 import com.darko44.launo.voice.WakeWordMatcher
 import com.darko44.launo.ui.ParticleFaceView
+import com.darko44.launo.ai.LaunoLlamaRuntime
 
 import android.Manifest
 import android.content.Intent
@@ -318,7 +319,28 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             lower.contains("qui es-tu") ->
                 reply("Je suis LAUNO, ton assistante Android. Mes fonctions IA avancées sont encore en cours d'intégration.")
             lower.contains("launo") || lower.contains("lono") -> reply("Je suis là !")
-            else -> reply("J'ai bien reçu ton message. Mon moteur IA local n'est pas encore intégré. Tu peux déjà me demander une recherche Internet.")
+            else -> {
+                val modelFile = qwenModelFile()
+                val verifiedLength = prefs.getLong(KEY_QWEN_VERIFIED_LENGTH, -1L)
+                val verifiedModified = prefs.getLong(KEY_QWEN_VERIFIED_MODIFIED, -1L)
+                if (modelFile == null || !modelFile.exists() ||
+                    verifiedLength != modelFile.length() ||
+                    verifiedModified != modelFile.lastModified()) {
+                    reply("Le modèle Qwen3 n'est pas encore prêt ou vérifié. Connecte le téléphone au Wi-Fi et attends la fin du téléchargement.")
+                } else {
+                    appendMessage("LAUNO", "Je réfléchis avec Qwen3 en local…")
+                    webExecutor.execute {
+                        try {
+                            val answer = LaunoLlamaRuntime.generate(modelFile.absolutePath, message)
+                            runOnUiThread { if (!isFinishing) reply(answer) }
+                        } catch (e: OutOfMemoryError) {
+                            runOnUiThread { if (!isFinishing) appendMessage("LAUNO", "Le téléphone n'a pas assez de mémoire disponible pour charger Qwen3 8B. Ferme les autres applications puis réessaie.") }
+                        } catch (e: Exception) {
+                            runOnUiThread { if (!isFinishing) appendMessage("LAUNO", "Le moteur local n'a pas pu démarrer : ${e.message ?: "erreur inconnue"}.") }
+                        }
+                    }
+                }
+            }
         }
     }
 
