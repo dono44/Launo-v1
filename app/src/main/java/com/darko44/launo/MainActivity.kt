@@ -1,5 +1,7 @@
 package com.darko44.launo
 
+import com.darko44.launo.voice.WakeWordMatcher
+
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
