@@ -366,12 +366,10 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             else -> {
                 webExecutor.execute {
                     val modelFile = qwenModelFile()
-                    val verifiedLength = prefs.getLong(KEY_QWEN_VERIFIED_LENGTH, -1L)
-                    val verifiedModified = prefs.getLong(KEY_QWEN_VERIFIED_MODIFIED, -1L)
-                    val localReady = modelFile != null && modelFile.exists() &&
-                        modelFile.length() > 450_000_000L &&
-                        verifiedLength == modelFile.length() &&
-                        verifiedModified == modelFile.lastModified()
+                    // Le cache SHA-256 sert au suivi du téléchargement, pas à bloquer
+                    // l'utilisation du modèle si Android a modifié la date du fichier.
+                    val localReady = modelFile != null && modelFile.isFile &&
+                        modelFile.length() > 450_000_000L
 
                     // Phone-first: LAUNO stays independent. The PC is only an optional fallback.
                     if (localReady && modelFile != null) {
@@ -398,9 +396,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                         }
                     }
                     val offlineAnswer = if (localReady) {
-                        "Je n'arrive pas à charger le modèle local. Tu peux continuer avec les commandes simples et la recherche Internet."
+                        "Le fichier Qwen2.5 est présent, mais le moteur IA n'a pas réussi à le charger. Vérifie l'espace mémoire disponible puis redémarre LAUNO. Détail : le moteur local a échoué."
                     } else {
-                        offlineReply(message)
+                        "Je ne trouve pas le fichier Qwen2.5 sur le téléphone. Vérifie le téléchargement du modèle dans LAUNO, puis réessaie."
                     }
                     runOnUiThread { if (!isFinishing) reply(offlineAnswer) }
                 }
