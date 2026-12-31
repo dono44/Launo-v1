@@ -252,7 +252,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 DownloadManager.STATUS_PAUSED -> downloadLabel.text = "Qwen2.5 en pause • réseau indisponible • $amount / $totalText Go"
                 DownloadManager.STATUS_SUCCESSFUL -> {
                     downloadProgress.progress = 100
-                    downloadLabel.text = "Téléchargement terminé • vérification SHA-256 en cours…"
+                    downloadLabel.text = "Téléchargement terminé • calcul SHA-256 en arrière-plan (peut prendre quelques minutes)…"
                 }
                 DownloadManager.STATUS_FAILED -> {
                     val reason = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON))
