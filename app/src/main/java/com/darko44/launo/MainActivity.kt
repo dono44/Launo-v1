@@ -15,6 +15,12 @@ import android.database.Cursor
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.ContactsContract
+import android.provider.CalendarContract
+import android.app.DatePickerDialog
+import android.app.TimePickerDialog
+import android.content.ContentValues
+import android.provider.Settings
+import android.app.NotificationManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -80,6 +86,21 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             if (granted) startListening()
             else appendMessage("LAUNO", "Le microphone n'a pas été autorisé.")
+        }
+
+    private val calendarPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+            if (result[Manifest.permission.READ_CALENDAR] == true &&
+                result[Manifest.permission.WRITE_CALENDAR] == true) {
+                showAgenda()
+            } else {
+                appendMessage("LAUNO", "L'accès à l'agenda a été refusé. Tu peux l'autoriser dans les paramètres Android.")
+            }
+        }
+
+    private val notificationPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            appendMessage("LAUNO", if (granted) "Les notifications sont autorisées." else "Les notifications sont désactivées. Les rappels système peuvent ne pas apparaître.")
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -341,6 +362,11 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         controls.addView(micButton, LinearLayout.LayoutParams(0, -2, 1f))
         controls.addView(sendButton, LinearLayout.LayoutParams(0, -2, 1f))
         root.addView(controls)
+        val agendaButton = Button(this).apply {
+            text = "AGENDA • RENDEZ-VOUS"
+            setOnClickListener { requestCalendarAccess() }
+        }
+        root.addView(agendaButton)
         root.addView(server)
         setContentView(root)
     }
@@ -351,6 +377,14 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         appendMessage("Toi", message)
         val lower = message.lowercase(Locale.FRENCH)
         when {
+            lower.contains("agenda") || lower.contains("mes rendez-vous") || lower.contains("mes rendez vous") -> {
+                requestCalendarAccess()
+                return
+            }
+            lower.contains("rendez-vous") || lower.contains("rendez vous") || lower.contains("ajoute") && lower.contains("calendrier") -> {
+                openCalendarEventEditor(message)
+                return
+            }
             lower.contains("internet") || lower.startsWith("recherche ") || lower.startsWith("cherche ") -> {
                 val query = message.replace(
                     Regex("(?i)^(recherche|cherche)( sur internet)?\\s*"), ""
@@ -410,6 +444,74 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
      * Réponses de base disponibles sans PC et sans modèle GGUF.
      * Elles permettent à LAUNO de rester utilisable pendant le téléchargement.
      */
+    private fun requestCalendarAccess() {
+        val permissions = arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR)
+        if (permissions.all { ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED }) {
+            showAgenda()
+        } else {
+            calendarPermissionLauncher.launch(permissions)
+        }
+    }
+
+    private fun showAgenda() {
+        try {
+            val now = System.currentTimeMillis()
+            val builder = StringBuilder("Voici tes prochains rendez-vous :\\n\\n")
+            val projection = arrayOf(
+                CalendarContract.Events.TITLE,
+                CalendarContract.Events.DTSTART,
+                CalendarContract.Events.DTEND,
+                CalendarContract.Events.EVENT_LOCATION
+            )
+            val selection = "${CalendarContract.Events.DTSTART} >= ?"
+            val args = arrayOf(now.toString())
+            contentResolver.query(
+                CalendarContract.Events.CONTENT_URI, projection, selection, args,
+                "${CalendarContract.Events.DTSTART} ASC"
+            )?.use { cursor ->
+                val titleCol = cursor.getColumnIndexOrThrow(CalendarContract.Events.TITLE)
+                val startCol = cursor.getColumnIndexOrThrow(CalendarContract.Events.DTSTART)
+                val endCol = cursor.getColumnIndexOrThrow(CalendarContract.Events.DTEND)
+                val locationCol = cursor.getColumnIndexOrThrow(CalendarContract.Events.EVENT_LOCATION)
+                var count = 0
+                val format = java.text.SimpleDateFormat("EEEE d MMMM 'à' HH:mm", Locale.FRANCE)
+                while (cursor.moveToNext() && count < 10) {
+                    count++
+                    builder.append("• ").append(cursor.getString(titleCol) ?: "Sans titre")
+                        .append(" — ").append(format.format(java.util.Date(cursor.getLong(startCol))))
+                    val location = cursor.getString(locationCol)
+                    if (!location.isNullOrBlank()) builder.append(" — ").append(location)
+                    builder.append("\\n")
+                }
+                if (count == 0) builder.append("Aucun rendez-vous futur trouvé.")
+            }
+            reply(builder.toString())
+        } catch (e: Exception) {
+            appendMessage("LAUNO", "Lecture de l'agenda impossible : ${e.message ?: "erreur inconnue"}.")
+        }
+    }
+
+    private fun openCalendarEventEditor(command: String) {
+        try {
+            val title = command
+                .replace(Regex("(?i)^(ajoute|ajouter|mets|met|crée|créer)\\s+(un\\s+)?(rendez-vous|rendez vous)\\s*(dans mon agenda|dans le calendrier)?\\s*"), "")
+                .ifBlank { "Rendez-vous" }
+            val intent = Intent(Intent.ACTION_INSERT).setData(CalendarContract.Events.CONTENT_URI).apply {
+                putExtra(CalendarContract.Events.TITLE, title)
+                putExtra(CalendarContract.Events.DESCRIPTION, "Créé avec LAUNO")
+                putExtra(CalendarContract.Events.HAS_ALARM, true)
+            }
+            if (intent.resolveActivity(packageManager) != null) {
+                appendMessage("LAUNO", "J'ouvre ton calendrier pour choisir la date et l'heure. Vérifie les informations puis enregistre le rendez-vous.")
+                startActivity(intent)
+            } else {
+                appendMessage("LAUNO", "Aucune application de calendrier compatible n'est installée.")
+            }
+        } catch (e: Exception) {
+            appendMessage("LAUNO", "Impossible d'ouvrir le calendrier : ${e.message ?: "erreur inconnue"}.")
+        }
+    }
+
     private fun offlineReply(raw: String): String {
         val value = raw.lowercase(Locale.FRENCH).trim()
         return when {
