@@ -144,14 +144,14 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         try {
             val request = DownloadManager.Request(Uri.parse(QWEN_URL))
                 .setTitle("LAUNO – Qwen3-8B")
-                .setDescription("Téléchargement du modèle IA local (environ 5,03 Go). Wi-Fi requis.")
-                .setAllowedNetworkTypes(DownloadManager.Request.NETWORK_WIFI)
+                .setDescription("Téléchargement du modèle IA local (environ 5,03 Go). Wi-Fi ou données mobiles autorisés.")
+                .setAllowedNetworkTypes(DownloadManager.Request.NETWORK_WIFI or DownloadManager.Request.NETWORK_MOBILE)
                 .setAllowedOverRoaming(false)
                 .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
                 .setDestinationInExternalFilesDir(this, Environment.DIRECTORY_DOWNLOADS, QWEN_FILE_NAME)
             val id = downloadManager.enqueue(request)
             prefs.edit().putLong(KEY_QWEN_DOWNLOAD_ID, id).apply()
-            appendMessage("LAUNO", "Je télécharge automatiquement Qwen3-8B Q4_K_M (environ 5,03 Go). Le téléchargement utilise le Wi-Fi et continue en arrière-plan. Une notification Android indique son avancement.")
+            appendMessage("LAUNO", "Je télécharge automatiquement Qwen3-8B Q4_K_M (environ 5,03 Go). Le téléchargement utilise le Wi-Fi ou les données mobiles selon le réseau disponible et continue en arrière-plan. Une notification Android indique son avancement.")
         } catch (e: Exception) {
             appendMessage("LAUNO", "Impossible de démarrer le téléchargement de Qwen3 : ${e.message ?: "erreur inconnue"}.")
         }
@@ -213,9 +213,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             } else "—"
             val percent = if (total > 0L) "${downloadProgress.progress} %" else "calcul du total…"
             when (status) {
-                DownloadManager.STATUS_PENDING -> downloadLabel.text = "Qwen3 : en attente du Wi-Fi • $amount / $totalText Go"
+                DownloadManager.STATUS_PENDING -> downloadLabel.text = "Qwen3 : en attente du réseau • $amount / $totalText Go"
                 DownloadManager.STATUS_RUNNING -> downloadLabel.text = "Téléchargement Qwen3 • $percent\n$amount / $totalText Go • $speed • reste $eta"
-                DownloadManager.STATUS_PAUSED -> downloadLabel.text = "Qwen3 en pause • Wi-Fi/réseau requis • $amount / $totalText Go"
+                DownloadManager.STATUS_PAUSED -> downloadLabel.text = "Qwen3 en pause • réseau indisponible • $amount / $totalText Go"
                 DownloadManager.STATUS_SUCCESSFUL -> {
                     downloadProgress.progress = 100
                     downloadLabel.text = "Téléchargement terminé • vérification SHA-256 en cours…"
