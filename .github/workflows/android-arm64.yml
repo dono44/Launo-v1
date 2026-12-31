@@ -6,6 +6,7 @@ on:
     branches:
       - main
       - integration-launo-complete
+      - launo-1.9-ecran-permissions
 
 permissions:
   contents: read
