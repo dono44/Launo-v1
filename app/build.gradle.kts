@@ -11,16 +11,17 @@ android {
         applicationId = "com.darko44.launo"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
         ndk {
             abiFilters += listOf("arm64-v8a")
         }
     }
 
+    // Keep the same package name for the debug APK so it can update the
+    // previously installed LAUNO package instead of becoming LAUNO.debug.
     buildTypes {
         debug {
-            applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
         }
         release {
