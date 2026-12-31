@@ -59,3 +59,11 @@ Le visage animé et l'interface Android sont en cours d'intégration. Le moteur 
 
 ## Recherche Web intégrée (version 1.2 en préparation)
 Le bouton de recherche utilise Jsoup pour interroger la page HTML de DuckDuckGo, afficher jusqu'à cinq liens et tenter d'extraire un court texte de la première page. La recherche et l'extraction sont exécutées hors du thread UI. Cette fonction nécessite Internet. Elle ne constitue pas encore une synthèse par le modèle IA local : Qwen/llama.cpp n'est pas intégré.
+
+
+## Actions Android intégrées — version 1.2
+- Sélection d'un contact via le sélecteur Android, sans demander un accès permanent au carnet d'adresses.
+- Ouverture du composeur téléphonique avec le numéro saisi (l'utilisateur confirme l'appel).
+- Préparation d'un SMS dans l'application SMS par défaut (l'utilisateur vérifie et envoie).
+- Ouverture de l'agenda Android pour créer un événement (l'utilisateur choisit date et heure).
+- Ces actions passent par les applications système Android ; LAUNO ne lit pas les SMS, n'envoie pas de SMS silencieusement et ne gère pas les appels en arrière-plan.
