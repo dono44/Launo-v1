@@ -29,13 +29,12 @@ bool load_model(const std::string & path, std::string & error) {
     if (g_model && g_context && g_model_path == path) return true;
     release_model();
     llama_model_params model_params = llama_model_default_params();
-    model_params.use_mmap = true;
     g_model = llama_model_load_from_file(path.c_str(), model_params);
     if (!g_model) { error = "llama.cpp n'a pas pu charger le fichier GGUF."; return false; }
 
     llama_context_params context_params = llama_context_default_params();
     context_params.n_ctx = 2048;
-    context_params.n_batch = 256;
+    context_params.n_batch = 2048;
     context_params.n_ubatch = 128;
     const unsigned int cores = std::max(2u, std::thread::hardware_concurrency());
     context_params.n_threads = static_cast<int32_t>(std::min(4u, cores));
