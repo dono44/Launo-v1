@@ -15,7 +15,7 @@ object WakeWordMatcher {
     fun containsWakeWord(transcript: String): Boolean {
         val normalized = Normalizer.normalize(transcript.lowercase(Locale.ROOT), Normalizer.Form.NFD)
             .replace(Regex("\\p{M}+"), "")
-        return Regex("""(?<![\\p{L}\\p{N}])(launo|lono)(?![\\p{L}\\p{N}])""")
+        return Regex("""(?<![\p{L}\p{N}])(launo|lono)(?![\p{L}\p{N}])""")
             .containsMatchIn(normalized)
     }
 }
