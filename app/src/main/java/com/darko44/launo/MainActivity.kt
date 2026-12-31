@@ -1,6 +1,7 @@
 package com.darko44.launo
 
 import com.darko44.launo.voice.WakeWordMatcher
+import com.darko44.launo.ui.ParticleFaceView
 
 import android.Manifest
 import android.content.Intent
@@ -25,6 +26,7 @@ import java.util.Locale
 class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private lateinit var conversation: TextView
     private lateinit var input: EditText
+    private lateinit var face: ParticleFaceView
     private var tts: TextToSpeech? = null
     private var speechRecognizer: SpeechRecognizer? = null
     private val prefs by lazy { getSharedPreferences("launo_chat", MODE_PRIVATE) }
@@ -96,6 +98,11 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
         root.addView(title)
         root.addView(subtitle)
+        face = ParticleFaceView(this).apply {
+            contentDescription = "Visage de LAUNO animé en particules"
+            layoutParams = LinearLayout.LayoutParams(-1, 190)
+        }
+        root.addView(face)
         root.addView(scroll)
         root.addView(input)
         root.addView(send)
@@ -168,7 +175,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     private fun reply(message: String) {
         appendMessage("LAUNO", message)
+        face.setSpeaking(true)
         tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "launo_reply")
+        window.decorView.postDelayed({ if (!isFinishing) face.setSpeaking(false) }, 3500L)
     }
 
     private fun appendMessage(who: String, message: String) {
