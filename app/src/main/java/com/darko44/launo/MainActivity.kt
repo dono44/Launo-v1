@@ -487,11 +487,13 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             setPadding(0, dp(8), 0, 0)
         }
         val agenda = iconButton("▦", "Ouvrir mon agenda") { requestCalendarAccess() }
+        val sms = iconButton("✉", "Préparer un SMS") { showSmsComposer() }
+        val call = iconButton("☎", "Préparer un appel") { showCallDialog() }
         val pc = iconButton("⌘", "Connexion au PC GPU facultatif") { showPcServerSettings() }
-        val help = iconButton("?", "Aide LAUNO") { reply("Tu peux me parler avec le micro, m'écrire, consulter ton agenda ou configurer le PC GPU facultatif. Les autorisations sont demandées uniquement quand une fonction en a besoin.") }
-        listOf(agenda, pc, help).forEachIndexed { index, button ->
+        val help = iconButton("?", "Aide LAUNO") { reply("Je peux discuter, écouter, consulter ton agenda, préparer un SMS ou ouvrir le téléphone pour appeler. Pour ta sécurité, Android te laisse confirmer l'envoi ou l'appel dans son application. Les autorisations sont demandées uniquement quand une fonction en a besoin.") }
+        listOf(agenda, sms, call, pc, help).forEachIndexed { index, button ->
             quickActions.addView(button, LinearLayout.LayoutParams(0, dp(42), 1f).apply {
-                if (index > 0) leftMargin = dp(8)
+                if (index > 0) leftMargin = dp(4)
             })
         }
         root.addView(quickActions)
@@ -504,6 +506,15 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         appendMessage("Toi", message)
         val lower = message.lowercase(Locale.FRENCH)
         when {
+            lower.startsWith("appelle ") || lower.startsWith("appeler ") || lower.startsWith("téléphone ") || lower.startsWith("telephone ") -> {
+                val number = message.replace(Regex("(?i)^(appelle|appeler|téléphone|telephone)\\s*"), "").trim()
+                showCallDialog(number)
+                return
+            }
+            lower.startsWith("sms ") || lower.startsWith("envoie un sms") || lower.startsWith("envoie un message") || lower.startsWith("envoi un sms") -> {
+                showSmsComposer()
+                return
+            }
             lower.contains("agenda") || lower.contains("mes rendez-vous") || lower.contains("mes rendez vous") -> {
                 requestCalendarAccess()
                 return
@@ -694,6 +705,75 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         } catch (e: Exception) {
             appendMessage("LAUNO", "Enregistrement du rendez-vous impossible : ${e.message ?: "erreur inconnue"}. Vérifie les autorisations de calendrier.")
         }
+    }
+
+    private fun showCallDialog(prefillNumber: String = "") {
+        val numberInput = EditText(this).apply {
+            hint = "Numéro de téléphone"
+            inputType = android.text.InputType.TYPE_CLASS_PHONE
+            setSingleLine(true)
+            setText(prefillNumber)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Appeler avec LAUNO")
+            .setMessage("Vérifie le numéro. Android ouvrira l'application Téléphone ; tu pourras confirmer l'appel.")
+            .setView(numberInput)
+            .setPositiveButton("Ouvrir le téléphone") { _, _ ->
+                val number = numberInput.text.toString().trim()
+                if (number.isBlank()) {
+                    appendMessage("LAUNO", "Saisis un numéro avant de continuer.")
+                    return@setPositiveButton
+                }
+                try {
+                    startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(number))))
+                } catch (e: Exception) {
+                    appendMessage("LAUNO", "Impossible d'ouvrir l'application Téléphone : ${e.message ?: "erreur inconnue"}.")
+                }
+            }
+            .setNegativeButton("Annuler", null)
+            .show()
+    }
+
+    private fun showSmsComposer() {
+        val numberInput = EditText(this).apply {
+            hint = "Numéro du destinataire"
+            inputType = android.text.InputType.TYPE_CLASS_PHONE
+            setSingleLine(true)
+        }
+        val messageInput = EditText(this).apply {
+            hint = "Ton message"
+            minLines = 3
+            maxLines = 5
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+        }
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(36, 8, 36, 0)
+            addView(numberInput)
+            addView(messageInput)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Préparer un SMS")
+            .setMessage("Vérifie le destinataire et le texte. Android ouvrira ton application SMS ; tu devras appuyer toi-même sur Envoyer.")
+            .setView(panel)
+            .setPositiveButton("Ouvrir les SMS") { _, _ ->
+                val number = numberInput.text.toString().trim()
+                val body = messageInput.text.toString().trim()
+                if (number.isBlank() || body.isBlank()) {
+                    appendMessage("LAUNO", "Indique un numéro et un message avant de continuer.")
+                    return@setPositiveButton
+                }
+                try {
+                    val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + Uri.encode(number))).apply {
+                        putExtra("sms_body", body)
+                    }
+                    startActivity(intent)
+                } catch (e: Exception) {
+                    appendMessage("LAUNO", "Impossible d'ouvrir l'application SMS : ${e.message ?: "erreur inconnue"}.")
+                }
+            }
+            .setNegativeButton("Annuler", null)
+            .show()
     }
 
     private fun offlineReply(raw: String): String {
