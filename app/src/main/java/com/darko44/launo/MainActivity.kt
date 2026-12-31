@@ -5,6 +5,12 @@ import com.darko44.launo.ui.ParticleFaceView
 
 import android.Manifest
 import android.content.Intent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.IntentFilter
+import android.app.DownloadManager
+import android.os.Environment
+import android.database.Cursor
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.ContactsContract
@@ -24,6 +30,9 @@ import java.net.URLEncoder
 import java.util.concurrent.Executors
 import org.jsoup.Jsoup
 import java.util.Locale
+import java.io.File
+import java.security.MessageDigest
+import androidx.core.content.ContextCompat
 
 class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private lateinit var conversation: TextView
@@ -34,6 +43,24 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private var speechRecognizer: SpeechRecognizer? = null
     private val webExecutor = Executors.newSingleThreadExecutor()
     private val prefs by lazy { getSharedPreferences("launo_chat", MODE_PRIVATE) }
+    private var downloadReceiverRegistered = false
+    private val qwenDownloadReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action != DownloadManager.ACTION_DOWNLOAD_COMPLETE) return
+            val completedId = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L)
+            val expectedId = prefs.getLong(KEY_QWEN_DOWNLOAD_ID, -2L)
+            if (completedId == expectedId) verifyDownloadedQwenModel()
+        }
+    }
+
+    companion object {
+        private const val KEY_QWEN_DOWNLOAD_ID = "qwen3_download_id"
+        private const val KEY_QWEN_VERIFIED_LENGTH = "qwen3_verified_length"
+        private const val KEY_QWEN_VERIFIED_MODIFIED = "qwen3_verified_modified"
+        private const val QWEN_FILE_NAME = "Qwen3-8B-Q4_K_M.gguf"
+        private const val QWEN_URL = "https://huggingface.co/ggml-org/Qwen3-8B-GGUF/resolve/727d9924d050e83806b3471cf92c1cb11876a72a/Qwen3-8B-Q4_K_M.gguf"
+        private const val QWEN_SHA256 = "a67d87633b5f5f191a5bd11e6d37cab18b9ce3d4a6af6861561e8a767352080b"
+    }
 
     private val permissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -49,6 +76,114 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             "history",
             "LAUNO : Bonjour ! Je suis LAUNO. Tu peux discuter, utiliser ma voix ou me demander une recherche Internet."
         ).orEmpty()
+        ContextCompat.registerReceiver(
+            this, qwenDownloadReceiver,
+            IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+        downloadReceiverRegistered = true
+        startQwenDownloadIfNeeded()
+    }
+
+
+    /**
+     * Télécharge automatiquement le modèle Qwen3 au premier lancement.
+     * Le téléchargement est confié à Android DownloadManager : il continue
+     * en arrière-plan et peut reprendre après une interruption. Wi-Fi uniquement
+     * pour éviter de consommer plusieurs gigaoctets de données mobiles.
+     */
+    private fun qwenModelFile(): File? =
+        getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)?.let { File(it, QWEN_FILE_NAME) }
+
+    private fun startQwenDownloadIfNeeded() {
+        val modelFile = qwenModelFile()
+        if (modelFile == null) {
+            appendMessage("LAUNO", "Impossible d'accéder au stockage privé pour installer Qwen3.")
+            return
+        }
+        if (modelFile.exists() && modelFile.length() > 4_000_000_000L) {
+            val cachedLength = prefs.getLong(KEY_QWEN_VERIFIED_LENGTH, -1L)
+            val cachedModified = prefs.getLong(KEY_QWEN_VERIFIED_MODIFIED, -1L)
+            if (cachedLength == modelFile.length() && cachedModified == modelFile.lastModified()) {
+                appendMessage("LAUNO", "Qwen3-8B est déjà téléchargé. Le fichier du modèle est prêt.")
+                return
+            }
+            verifyDownloadedQwenModel()
+            return
+        }
+
+        val downloadManager = getSystemService(DOWNLOAD_SERVICE) as DownloadManager
+        val oldId = prefs.getLong(KEY_QWEN_DOWNLOAD_ID, -1L)
+        if (oldId >= 0L) {
+            val query = DownloadManager.Query().setFilterById(oldId)
+            downloadManager.query(query)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val status = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+                    if (status == DownloadManager.STATUS_PENDING ||
+                        status == DownloadManager.STATUS_RUNNING ||
+                        status == DownloadManager.STATUS_PAUSED) {
+                        appendMessage("LAUNO", "Téléchargement de Qwen3-8B en cours ou en attente du Wi-Fi. Android le poursuit en arrière-plan.")
+                        return
+                    }
+                }
+            }
+        }
+
+        try {
+            val request = DownloadManager.Request(Uri.parse(QWEN_URL))
+                .setTitle("LAUNO – Qwen3-8B")
+                .setDescription("Téléchargement du modèle IA local (environ 5,03 Go). Wi-Fi requis.")
+                .setAllowedNetworkTypes(DownloadManager.Request.NETWORK_WIFI)
+                .setAllowedOverRoaming(false)
+                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                .setDestinationInExternalFilesDir(this, Environment.DIRECTORY_DOWNLOADS, QWEN_FILE_NAME)
+            val id = downloadManager.enqueue(request)
+            prefs.edit().putLong(KEY_QWEN_DOWNLOAD_ID, id).apply()
+            appendMessage("LAUNO", "Je télécharge automatiquement Qwen3-8B Q4_K_M (environ 5,03 Go). Le téléchargement utilise le Wi-Fi et continue en arrière-plan. Une notification Android indique son avancement.")
+        } catch (e: Exception) {
+            appendMessage("LAUNO", "Impossible de démarrer le téléchargement de Qwen3 : ${e.message ?: "erreur inconnue"}.")
+        }
+    }
+
+    private fun verifyDownloadedQwenModel() {
+        Thread {
+            val file = qwenModelFile()
+            if (file == null || !file.exists()) {
+                runOnUiThread { appendMessage("LAUNO", "Le téléchargement Qwen3 est terminé mais le fichier est introuvable.") }
+                return@Thread
+            }
+            try {
+                val digest = MessageDigest.getInstance("SHA-256")
+                file.inputStream().buffered(1024 * 1024).use { stream ->
+                    val buffer = ByteArray(1024 * 1024)
+                    while (true) {
+                        val count = stream.read(buffer)
+                        if (count < 0) break
+                        digest.update(buffer, 0, count)
+                    }
+                }
+                val actual = digest.digest().joinToString("") { "%02x".format(it) }
+                if (actual == QWEN_SHA256) {
+                    prefs.edit()
+                        .putLong(KEY_QWEN_VERIFIED_LENGTH, file.length())
+                        .putLong(KEY_QWEN_VERIFIED_MODIFIED, file.lastModified())
+                        .apply()
+                    runOnUiThread {
+                        appendMessage("LAUNO", "Qwen3-8B Q4_K_M est téléchargé et son empreinte SHA-256 est valide. Le fichier est prêt pour le moteur local.")
+                    }
+                } else {
+                    file.delete()
+                    prefs.edit().remove(KEY_QWEN_DOWNLOAD_ID)
+                        .remove(KEY_QWEN_VERIFIED_LENGTH).remove(KEY_QWEN_VERIFIED_MODIFIED).apply()
+                    runOnUiThread {
+                        appendMessage("LAUNO", "Le contrôle d'intégrité de Qwen3 a échoué. Le fichier incomplet ou altéré a été supprimé ; le téléchargement sera relancé.")
+                        startQwenDownloadIfNeeded()
+                    }
+                }
+            } catch (e: Exception) {
+                runOnUiThread { appendMessage("LAUNO", "Impossible de vérifier Qwen3 : ${e.message ?: "erreur inconnue"}.") }
+            }
+        }.start()
     }
 
     private fun buildInterface() {
@@ -305,6 +440,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     override fun onDestroy() {
         speechRecognizer?.destroy()
+        if (downloadReceiverRegistered) unregisterReceiver(qwenDownloadReceiver)
         webExecutor.shutdownNow()
         tts?.stop()
         tts?.shutdown()
