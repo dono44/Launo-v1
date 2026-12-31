@@ -436,7 +436,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             isFillViewport = true
             clipToPadding = false
             overScrollMode = android.view.View.OVER_SCROLL_IF_CONTENT_SCROLLS
-            addView(conversation, ScrollView.LayoutParams(-1, -2))
+            addView(conversation, android.view.ViewGroup.LayoutParams(-1, -2))
             layoutParams = LinearLayout.LayoutParams(-1, 0, 1f).apply {
                 topMargin = dp(3)
             }
