@@ -15,7 +15,10 @@ set(GGML_OPENMP OFF CACHE BOOL "" FORCE)
 set(GGML_LLAMAFILE OFF CACHE BOOL "" FORCE)
 set(GGML_BACKEND_DL OFF CACHE BOOL "" FORCE)
 set(LLAMA_OPENSSL OFF CACHE BOOL "" FORCE)
-set(GGML_CPU_ALL_VARIANTS ON CACHE BOOL "" FORCE)
+
+# Android builds one CPU backend for the target ABI. Building all CPU
+# variants requires GGML_BACKEND_DL, which is deliberately disabled here.
+set(GGML_CPU_ALL_VARIANTS OFF CACHE BOOL "" FORCE)
 
 FetchContent_Declare(
     llama_cpp
