@@ -41,6 +41,7 @@ import androidx.core.content.ContextCompat
 class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private lateinit var conversation: TextView
     private lateinit var input: EditText
+    private lateinit var micButton: Button
     private lateinit var face: ParticleFaceView
     private lateinit var scroll: ScrollView
     private lateinit var downloadLabel: TextView
@@ -302,6 +303,44 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         root.addView(downloadLabel)
         root.addView(downloadProgress)
         root.addView(scroll)
+        input = EditText(this).apply {
+            hint = "Écris un message à LAUNO…"
+            setSingleLine(false)
+            setTextColor(-1)
+            setHintTextColor(0xFF8994A5.toInt())
+            setPadding(16, 12, 16, 12)
+        }
+        root.addView(input, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 10 })
+        val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        micButton = Button(this).apply {
+            text = "🎙 PARLER"
+            setOnClickListener {
+                if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                    permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                } else {
+                    listeningActive = false
+                    restartingListening = false
+                    speechRecognizer?.cancel()
+                    startListening()
+                }
+            }
+        }
+        val sendButton = Button(this).apply {
+            text = "ENVOYER"
+            setOnClickListener {
+                val message = input.text.toString().trim()
+                if (message.isNotEmpty()) {
+                    input.setText("")
+                    speechRecognizer?.cancel()
+                    listeningActive = false
+                    restartingListening = false
+                    handleMessage(message)
+                }
+            }
+        }
+        controls.addView(micButton, LinearLayout.LayoutParams(0, -2, 1f))
+        controls.addView(sendButton, LinearLayout.LayoutParams(0, -2, 1f))
+        root.addView(controls)
         root.addView(server)
         setContentView(root)
     }
@@ -487,20 +526,45 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 override fun onReadyForSpeech(params: Bundle?) {
                     listeningActive = true
                     restartingListening = false
-                    runOnUiThread { if (!isFinishing) downloadLabel.text = downloadLabel.text.toString().substringBefore("\nÉtat vocal :") + "\nÉtat vocal : écoute active — dis LAUNO" }
+                    runOnUiThread {
+                        if (!isFinishing) {
+                            micButton.text = "🎙 J'ÉCOUTE…"
+                            downloadLabel.text = downloadLabel.text.toString().substringBefore("\nÉtat vocal :") + "\nÉtat vocal : écoute active — parle maintenant"
+                        }
+                    }
                 }
                 override fun onBeginningOfSpeech() {}
                 override fun onRmsChanged(rmsdB: Float) {}
                 override fun onBufferReceived(buffer: ByteArray?) {}
-                override fun onEndOfSpeech() { listeningActive = false }
+                override fun onEndOfSpeech() {
+                    listeningActive = false
+                    runOnUiThread { if (!isFinishing) micButton.text = "🎙 TRAITEMENT…" }
+                }
                 override fun onError(error: Int) {
                     listeningActive = false
-                    if (!isFinishing && !isDestroyed) {
+                    val reason = when (error) {
+                        SpeechRecognizer.ERROR_AUDIO -> "erreur audio"
+                        SpeechRecognizer.ERROR_CLIENT -> "service vocal interrompu"
+                        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "permission microphone refusée"
+                        SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "réseau indisponible"
+                        SpeechRecognizer.ERROR_NO_MATCH -> "je n'ai pas compris"
+                        SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "service vocal occupé"
+                        SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "aucune parole détectée"
+                        else -> "erreur vocale $error"
+                    }
+                    runOnUiThread {
+                        if (!isFinishing) {
+                            micButton.text = "🎙 PARLER"
+                            downloadLabel.text = "État vocal : $reason — appuie sur PARLER pour réessayer."
+                        }
+                    }
+                    if (!isFinishing && !isDestroyed && error != SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS &&
+                        error != SpeechRecognizer.ERROR_CLIENT && error != SpeechRecognizer.ERROR_RECOGNIZER_BUSY) {
                         restartingListening = true
                         window.decorView.postDelayed({
                             restartingListening = false
                             if (!isFinishing && !isDestroyed) startListening()
-                        }, 1200L)
+                        }, 1800L)
                     }
                 }
                 override fun onResults(results: Bundle?) {
@@ -534,6 +598,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun reply(message: String) {
+        if (::micButton.isInitialized) micButton.text = "🎙 PARLER"
         appendMessage("LAUNO", message)
         face.setSpeaking(true)
         tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "launo_reply")
