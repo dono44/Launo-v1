@@ -158,11 +158,11 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 if (links.isEmpty()) {
                     output.append("Aucun résultat exploitable n'a été retourné. Vérifie la connexion ou réessaie avec d'autres mots-clés.")
                 } else {
-                    output.append("Résultats Web pour : ").append(query).append("\\n\\n")
+                    output.append("Résultats Web pour : ").append(query).append("\n\n")
                     links.forEachIndexed { index, link ->
                         val url = link.absUrl("href")
-                        output.append(index + 1).append(". ").append(link.text()).append("\\n")
-                        output.append(url).append("\\n")
+                        output.append(index + 1).append(". ").append(link.text()).append("\n")
+                        output.append(url).append("\n")
                         if (index == 0 && url.startsWith("http")) {
                             try {
                                 val page = Jsoup.connect(url)
@@ -171,12 +171,12 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                                     .get()
                                 page.select("script,style,nav,footer,header,noscript").remove()
                                 val text = page.body()?.text().orEmpty().take(3500)
-                                if (text.isNotBlank()) output.append("\\nExtrait de la première page :\\n").append(text)
+                                if (text.isNotBlank()) output.append("\nExtrait de la première page :\n").append(text)
                             } catch (_: Exception) {
-                                output.append("\\nLa page principale n'a pas pu être extraite.")
+                                output.append("\nLa page principale n'a pas pu être extraite.")
                             }
                         }
-                        output.append("\\n\\n")
+                        output.append("\n\n")
                     }
                 }
                 runOnUiThread { appendMessage("LAUNO – Recherche Web", output.toString()) }
