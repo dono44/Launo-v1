@@ -333,16 +333,16 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     val verifiedLength = prefs.getLong(KEY_QWEN_VERIFIED_LENGTH, -1L)
                     val verifiedModified = prefs.getLong(KEY_QWEN_VERIFIED_MODIFIED, -1L)
                     if (modelFile == null || !modelFile.exists() || verifiedLength != modelFile.length() || verifiedModified != modelFile.lastModified()) {
-                        runOnUiThread { if (!isFinishing) appendMessage("LAUNO", "PC GPU indisponible ($pcFailure) et modèle local du téléphone non prêt.") }
+                        runOnUiThread { if (!isFinishing) reply("Je ne peux pas encore répondre. Le PC est indisponible ($pcFailure) et le modèle local du téléphone n'est pas prêt. Vérifie le téléchargement de Qwen3 ou la connexion au PC.") }
                     } else {
                         runOnUiThread { if (!isFinishing) appendMessage("LAUNO", "PC indisponible ($pcFailure). Basculement sur le téléphone…") }
                         try {
                             val answer = LaunoLlamaRuntime.generate(modelFile.absolutePath, message)
                             runOnUiThread { if (!isFinishing) replyFromEngine("Téléphone", answer) }
                         } catch (e: OutOfMemoryError) {
-                            runOnUiThread { if (!isFinishing) appendMessage("LAUNO", "Le PC est indisponible et le téléphone manque de mémoire pour Qwen3 8B.") }
+                            runOnUiThread { if (!isFinishing) reply("Le PC est indisponible et je manque de mémoire sur le téléphone pour lancer Qwen3 8B.") }
                         } catch (e: Exception) {
-                            runOnUiThread { if (!isFinishing) appendMessage("LAUNO", "Les deux moteurs ont échoué. PC : $pcFailure. Téléphone : ${e.message ?: "erreur inconnue"}.") }
+                            runOnUiThread { if (!isFinishing) reply("Je rencontre un problème avec mes moteurs. PC : $pcFailure. Téléphone : ${e.message ?: "erreur inconnue"}.") }
                         }
                     }
                 }
@@ -470,7 +470,12 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         appendMessage("LAUNO", message)
         face.setSpeaking(true)
         tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "launo_reply")
-        window.decorView.postDelayed({ if (!isFinishing) face.setSpeaking(false) }, 3500L)
+        window.decorView.postDelayed({
+            if (!isFinishing) {
+                face.setSpeaking(false)
+                startListening()
+            }
+        }, 3500L)
     }
 
     private fun appendMessage(who: String, message: String) {
