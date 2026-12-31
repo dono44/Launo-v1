@@ -322,7 +322,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 reply("Bonjour ! Que puis-je faire pour toi ? Tu peux me demander une recherche Internet.")
             lower.contains("qui es-tu") ->
                 reply("Je suis LAUNO, ton assistante Android. Mes fonctions IA avancées sont encore en cours d'intégration.")
-            lower.contains("launo") || lower.contains("lono") -> reply("Je suis là !")
+            lower.contains("launo") || lower.contains("lono") || lower.contains("hey") || lower.contains("hé") -> reply("Je suis là !")
             else -> {
                 appendMessage("LAUNO", "Je contacte le PC GPU…")
                 webExecutor.execute {
@@ -473,7 +473,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     listeningActive = false
                     val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
                     if (!text.isNullOrBlank()) {
-                        val command = text.replace(Regex("(?i)\\b(launo|lono)\\b[,\\s]*"), "").trim()
+                        val command = text.replace(Regex("(?i)\\b(hey|hé|launo|lono)\\b[,\\s]*"), "").trim()
                         if (command.isBlank()) reply("Oui, je t'écoute.") else handleMessage(command)
                     } else {
                         startListening()
