@@ -67,3 +67,18 @@ Le bouton de recherche utilise Jsoup pour interroger la page HTML de DuckDuckGo,
 - Préparation d'un SMS dans l'application SMS par défaut (l'utilisateur vérifie et envoie).
 - Ouverture de l'agenda Android pour créer un événement (l'utilisateur choisit date et heure).
 - Ces actions passent par les applications système Android ; LAUNO ne lit pas les SMS, n'envoie pas de SMS silencieusement et ne gère pas les appels en arrière-plan.
+
+
+## Modèle Qwen3 — téléchargement automatique (version 1.3)
+- Modèle prévu : `Qwen3-8B-Q4_K_M.gguf` (environ 5,03 Go).
+- Téléchargement automatique au premier lancement avec Android DownloadManager.
+- Réseau Wi-Fi uniquement ; le téléchargement continue en arrière-plan avec notification Android.
+- Fichier placé dans le stockage privé externe de l'application.
+- Vérification SHA-256 avant de déclarer le modèle prêt.
+- Si l'empreinte ne correspond pas, le fichier est supprimé et le téléchargement est relancé.
+- Prévoir au moins 7 à 8 Go d'espace libre pour le téléchargement et les opérations temporaires.
+
+**Important :** le téléchargement et la vérification du fichier ne signifient pas que Qwen3 est déjà utilisé pour générer les réponses. Le runtime natif `llama.cpp`, son interface JNI et les tests de mémoire/performance sur le Honor Magic5 Lite restent à intégrer. La version actuelle répond encore avec des messages de base.
+
+## Prochaine étape technique
+Intégrer `llama.cpp` pour ARM64 avec une compilation NDK/CMake reproductible dans GitHub Actions, puis connecter le modèle vérifié au flux de conversation. Le modèle Qwen3 8B peut dépasser les capacités mémoire réellement disponibles du téléphone ; cette compatibilité devra être mesurée avant de promettre une exécution stable. Aucun modèle alternatif ne sera substitué sans validation.
