@@ -497,23 +497,80 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun openCalendarEventEditor(command: String) {
+        val title = command
+            .replace(Regex("(?i)^(ajoute|ajouter|mets|met|crée|créer)\\s+(un\\s+)?(rendez-vous|rendez vous)\\s*(dans mon agenda|dans le calendrier)?\\s*"), "")
+            .ifBlank { "Rendez-vous" }
+        val titleInput = EditText(this).apply { setText(title); hint = "Titre du rendez-vous" }
+        val now = java.util.Calendar.getInstance()
+        val chosen = java.util.Calendar.getInstance().apply { add(java.util.Calendar.HOUR_OF_DAY, 1); set(java.util.Calendar.MINUTE, 0) }
+        val dateButton = Button(this).apply { text = "Date : ${chosen.get(java.util.Calendar.DAY_OF_MONTH)}/${chosen.get(java.util.Calendar.MONTH)+1}/${chosen.get(java.util.Calendar.YEAR)}" }
+        val timeButton = Button(this).apply { text = "Heure : ${String.format(Locale.FRANCE, "%02d:%02d", chosen.get(java.util.Calendar.HOUR_OF_DAY), chosen.get(java.util.Calendar.MINUTE))}" }
+        dateButton.setOnClickListener {
+            DatePickerDialog(this, { _, year, month, day ->
+                chosen.set(year, month, day)
+                dateButton.text = "Date : $day/${month+1}/$year"
+            }, chosen.get(java.util.Calendar.YEAR), chosen.get(java.util.Calendar.MONTH), chosen.get(java.util.Calendar.DAY_OF_MONTH)).show()
+        }
+        timeButton.setOnClickListener {
+            TimePickerDialog(this, { _, hour, minute ->
+                chosen.set(java.util.Calendar.HOUR_OF_DAY, hour); chosen.set(java.util.Calendar.MINUTE, minute)
+                timeButton.text = "Heure : ${String.format(Locale.FRANCE, "%02d:%02d", hour, minute)}"
+            }, chosen.get(java.util.Calendar.HOUR_OF_DAY), chosen.get(java.util.Calendar.MINUTE), true).show()
+        }
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(40, 12, 40, 0)
+            addView(titleInput); addView(dateButton); addView(timeButton)
+            addView(TextView(this@MainActivity).apply { text = "Un rappel sera ajouté 10 minutes avant le rendez-vous." })
+        }
+        AlertDialog.Builder(this).setTitle("Nouveau rendez-vous LAUNO").setView(panel)
+            .setPositiveButton("Enregistrer") { _, _ ->
+                saveCalendarEvent(titleInput.text.toString().trim().ifBlank { "Rendez-vous" }, chosen.timeInMillis)
+            }
+            .setNegativeButton("Annuler", null).show()
+    }
+
+    private fun saveCalendarEvent(title: String, startMillis: Long) {
+        if (startMillis <= System.currentTimeMillis()) {
+            appendMessage("LAUNO", "Choisis une date et une heure dans le futur.")
+            return
+        }
         try {
-            val title = command
-                .replace(Regex("(?i)^(ajoute|ajouter|mets|met|crée|créer)\\s+(un\\s+)?(rendez-vous|rendez vous)\\s*(dans mon agenda|dans le calendrier)?\\s*"), "")
-                .ifBlank { "Rendez-vous" }
-            val intent = Intent(Intent.ACTION_INSERT).setData(CalendarContract.Events.CONTENT_URI).apply {
-                putExtra(CalendarContract.Events.TITLE, title)
-                putExtra(CalendarContract.Events.DESCRIPTION, "Créé avec LAUNO")
-                putExtra(CalendarContract.Events.HAS_ALARM, true)
+            val calendars = contentResolver.query(
+                CalendarContract.Calendars.CONTENT_URI,
+                arrayOf(CalendarContract.Calendars._ID),
+                "${CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL} >= ? AND ${CalendarContract.Calendars.VISIBLE}=1",
+                arrayOf(CalendarContract.Calendars.CAL_ACCESS_CONTRIBUTOR.toString()),
+                "${CalendarContract.Calendars.IS_PRIMARY} DESC"
+            )
+            val calendarId = calendars?.use { if (it.moveToFirst()) it.getLong(0) else null }
+            if (calendarId == null) {
+                appendMessage("LAUNO", "Aucun calendrier enregistrable n'est disponible sur ce téléphone. Ajoute ou active un compte calendrier dans les paramètres Android.")
+                return
             }
-            if (intent.resolveActivity(packageManager) != null) {
-                appendMessage("LAUNO", "J'ouvre ton calendrier pour choisir la date et l'heure. Vérifie les informations puis enregistre le rendez-vous.")
-                startActivity(intent)
-            } else {
-                appendMessage("LAUNO", "Aucune application de calendrier compatible n'est installée.")
+            val endMillis = startMillis + 60L * 60L * 1000L
+            val values = ContentValues().apply {
+                put(CalendarContract.Events.CALENDAR_ID, calendarId)
+                put(CalendarContract.Events.TITLE, title)
+                put(CalendarContract.Events.DESCRIPTION, "Ajouté directement par LAUNO")
+                put(CalendarContract.Events.DTSTART, startMillis)
+                put(CalendarContract.Events.DTEND, endMillis)
+                put(CalendarContract.Events.EVENT_TIMEZONE, java.util.TimeZone.getDefault().id)
+                put(CalendarContract.Events.HAS_ALARM, 1)
             }
+            val eventUri = contentResolver.insert(CalendarContract.Events.CONTENT_URI, values)
+                ?: throw IllegalStateException("Android n'a pas créé l'événement")
+            val eventId = android.content.ContentUris.parseId(eventUri)
+            val reminder = ContentValues().apply {
+                put(CalendarContract.Reminders.EVENT_ID, eventId)
+                put(CalendarContract.Reminders.MINUTES, 10)
+                put(CalendarContract.Reminders.METHOD, CalendarContract.Reminders.METHOD_ALERT)
+            }
+            val reminderUri = contentResolver.insert(CalendarContract.Reminders.CONTENT_URI, reminder)
+            val date = java.text.SimpleDateFormat("EEEE d MMMM 'à' HH:mm", Locale.FRANCE).format(java.util.Date(startMillis))
+            appendMessage("LAUNO", if (reminderUri != null) "Rendez-vous « $title » enregistré pour $date. Rappel prévu 10 minutes avant." else "Rendez-vous « $title » enregistré pour $date. Le calendrier n'a pas accepté le rappel automatique.")
         } catch (e: Exception) {
-            appendMessage("LAUNO", "Impossible d'ouvrir le calendrier : ${e.message ?: "erreur inconnue"}.")
+            appendMessage("LAUNO", "Enregistrement du rendez-vous impossible : ${e.message ?: "erreur inconnue"}. Vérifie les autorisations de calendrier.")
         }
     }
 
