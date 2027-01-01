@@ -214,14 +214,15 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         try {
             val request = DownloadManager.Request(Uri.parse(QWEN_URL))
                 .setTitle("LAUNO – Qwen3-4B")
-                .setDescription("Téléchargement du modèle IA local (environ 490 Mo). Wi-Fi ou données mobiles autorisés.")
+                .setDescription("Téléchargement du modèle IA local (environ 2,5 Go). Wi-Fi ou données mobiles (4G/5G) autorisés.")
                 .setAllowedNetworkTypes(DownloadManager.Request.NETWORK_WIFI or DownloadManager.Request.NETWORK_MOBILE)
+                .setAllowedOverMetered(true)
                 .setAllowedOverRoaming(false)
                 .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
                 .setDestinationInExternalFilesDir(this, Environment.DIRECTORY_DOWNLOADS, QWEN_FILE_NAME)
             val id = downloadManager.enqueue(request)
             prefs.edit().putLong(KEY_QWEN_DOWNLOAD_ID, id).apply()
-            appendMessage("LAUNO", "Je télécharge automatiquement Qwen3-4B Q4_K_M (environ 490 Mo). Le téléchargement utilise le Wi-Fi ou les données mobiles selon le réseau disponible et continue en arrière-plan. Une notification Android indique son avancement.")
+            appendMessage("LAUNO", "Je télécharge automatiquement Qwen3-4B Q4_K_M (environ 490 Mo). Le téléchargement utilise le Wi-Fi ou les données mobiles (4G/5G), même sur réseau mobile, et continue en arrière-plan. Une notification Android indique son avancement.")
         } catch (e: Exception) {
             appendMessage("LAUNO", "Impossible de démarrer le téléchargement de Qwen3 : ${e.message ?: "erreur inconnue"}.")
         }
