@@ -76,6 +76,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private var ttsReady = false
     private var listeningActive = false
     private var listeningStarting = false
+    private var userStoppedListening = false
     private var restartingListening = false
     private var acceptNextSpeech = false
     private var speechStartToken = 0
@@ -164,8 +165,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     private val calendarPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
-            if (result[Manifest.permission.READ_CALENDAR] == true &&
-                result[Manifest.permission.WRITE_CALENDAR] == true) {
+            if (result[Manifest.permission.READ_CALENDAR] == true) {
                 showAgenda()
             } else {
                 appendMessage("LAUNO", "L'accès à l'agenda a été refusé. Tu peux l'autoriser dans les paramètres Android.")
@@ -562,13 +562,16 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                         if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                             permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                         } else if (listeningActive || listeningStarting) {
+                            userStoppedListening = true
                             listeningActive = false
                             listeningStarting = false
                             restartingListening = false
+                            acceptNextSpeech = false
                             speechStartToken++
                             try { speechRecognizer?.cancel() } catch (_: Exception) {}
                             updateWebVoiceState(false, "Écoute arrêtée.")
                         } else {
+                            userStoppedListening = false
                             restartingListening = false
                             acceptNextSpeech = true
                             startListening()
@@ -719,7 +722,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 return
             }
 
-            lower.contains("agenda") || lower.contains("mes rendez-vous") || lower.contains("mes rendez vous") -> {
+            lower.contains("agenda") || lower.contains("mes rendez-vous") || lower.contains("mes rendez vous") || lower.contains("mes rdv") -> {
                 requestCalendarAccess()
                 return
             }
@@ -727,9 +730,13 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 openCalendarEventEditor(message)
                 return
             }
-            lower.contains("internet") || lower.startsWith("recherche ") || lower.startsWith("cherche ") -> {
+            lower.contains("musique") || lower.contains("mets un morceau") || lower.contains("lance la musique") || lower.contains("joue de la musique") -> {
+                requestMusicLibrary()
+                return
+            }
+            lower.contains("internet") || lower.startsWith("recherche ") || lower.startsWith("cherche ") || lower.startsWith("fais une recherche") -> {
                 val query = message.replace(
-                    Regex("(?i)^(recherche|cherche)( sur internet)?\\s*"), ""
+                    Regex("(?i)^(fais\\s+)?(une\\s+)?(recherche|cherche)(\\s+sur)?(\\s+internet)?\\s*"), ""
                 ).ifBlank { message }
                 appendMessage("LAUNO", "Je lance une recherche Internet pour : $query")
                 openWebSearch(query)
@@ -812,11 +819,10 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun requestCalendarAccess() {
-        val permissions = arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR)
-        if (permissions.all { ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED }) {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED) {
             showAgenda()
         } else {
-            calendarPermissionLauncher.launch(permissions)
+            calendarPermissionLauncher.launch(arrayOf(Manifest.permission.READ_CALENDAR))
         }
     }
 
@@ -1509,7 +1515,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             appendMessage("LAUNO", "Aucun service de reconnaissance vocale n'est disponible sur ce téléphone.")
             return
         }
-        if (listeningActive || listeningStarting || restartingListening || isFinishing || isDestroyed) return
+        if (userStoppedListening || listeningActive || listeningStarting || restartingListening || isFinishing || isDestroyed) return
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             appendMessage("LAUNO", "Autorise le microphone dans les paramètres Android pour utiliser la voix.")
             return
@@ -1585,12 +1591,12 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                             updateWebVoiceState(false, "Microphone : $reason. Je relance l'écoute…")
                         }
                     }
-                    if (!isFinishing && !isDestroyed && error != SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS &&
+                    if (!userStoppedListening && !isFinishing && !isDestroyed && error != SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS &&
                         error != SpeechRecognizer.ERROR_RECOGNIZER_BUSY) {
                         restartingListening = true
                         window.decorView.postDelayed({
                             restartingListening = false
-                            if (!isFinishing && !isDestroyed) startListening()
+                            if (!userStoppedListening && !isFinishing && !isDestroyed) startListening()
                         }, if (error == SpeechRecognizer.ERROR_CLIENT) 2500L else 1200L)
                     }
                 }
@@ -1606,7 +1612,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                             acceptNextSpeech = true
                             reply("Oui, je t'écoute.")
                         } else handleMessage(command)
-                    } else {
+                    } else if (!userStoppedListening) {
                         startListening()
                     }
                 }
