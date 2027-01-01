@@ -16,6 +16,7 @@ import android.database.Cursor
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.ContactsContract
+import android.telephony.SmsManager
 import android.provider.CalendarContract
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
@@ -69,6 +70,11 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private var pendingContactAction: String? = null
     private var pendingContactName: String = ""
     private var pendingContactBody: String = ""
+    private var pendingSmsContact: LaunoContact? = null
+    private var pendingSmsBody: String = ""
+    private var awaitingSmsBody = false
+    private var awaitingSmsConfirmation = false
+    private var pendingCallContact: LaunoContact? = null
     private val qwenDownloadReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action != DownloadManager.ACTION_DOWNLOAD_COMPLETE) return
