@@ -1,6 +1,7 @@
 package com.darko44.launo
 
 import com.darko44.launo.voice.WakeWordMatcher
+import com.darko44.launo.voice.LaunoNeuralVoice
 import com.darko44.launo.ui.ParticleFaceView
 import com.darko44.launo.ai.LaunoLlamaRuntime
 
@@ -94,6 +95,11 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action != DownloadManager.ACTION_DOWNLOAD_COMPLETE) return
             val completedId = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L)
+            val voiceId = prefs.getLong(KEY_LAUNO_VOICE_DOWNLOAD_ID, -2L)
+            if (completedId == voiceId) {
+                installLaunoVoiceModel()
+                return
+            }
             val expectedId = prefs.getLong(KEY_QWEN_DOWNLOAD_ID, -2L)
             if (completedId == expectedId) verifyDownloadedQwenModel()
         }
@@ -101,6 +107,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     companion object {
         private const val KEY_QWEN_DOWNLOAD_ID = "qwen3_17b_download_id"
+        private const val KEY_LAUNO_VOICE_DOWNLOAD_ID = "launo_neural_voice_download_id"
+        private const val LAUNO_VOICE_ARCHIVE = "launo-fr-siwis-medium.tar.bz2"
+        private const val LAUNO_VOICE_URL = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-fr_FR-siwis-medium.tar.bz2"
         private const val KEY_QWEN_VERIFIED_LENGTH = "qwen3_17b_verified_length"
         private const val KEY_QWEN_VERIFIED_MODIFIED = "qwen3_17b_verified_modified"
         private const val QWEN_FILE_NAME = "Qwen3-1.7B-Q4_K_M.gguf"
@@ -188,6 +197,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         )
         downloadReceiverRegistered = true
         createLaunoNotificationChannel()
+        startLaunoVoiceDownloadIfNeeded()
         startQwenDownloadIfNeeded()
         startDownloadProgressUpdates()
         window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
@@ -234,6 +244,58 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
      * en arrière-plan et peut reprendre après une interruption. Wi-Fi uniquement
      * pour éviter de consommer plusieurs gigaoctets de données mobiles.
      */
+
+    private fun startLaunoVoiceDownloadIfNeeded() {
+        if (LaunoNeuralVoice.loadInstalled(this)) {
+            appendMessage("LAUNO", "Ma voix neuronale française est prête. Je peux parler hors ligne avec ma propre voix.")
+            return
+        }
+        val manager = getSystemService(DOWNLOAD_SERVICE) as DownloadManager
+        val oldId = prefs.getLong(KEY_LAUNO_VOICE_DOWNLOAD_ID, -1L)
+        if (oldId >= 0L) {
+            manager.query(DownloadManager.Query().setFilterById(oldId))?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val status = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+                    if (status == DownloadManager.STATUS_PENDING || status == DownloadManager.STATUS_RUNNING || status == DownloadManager.STATUS_PAUSED) {
+                        appendMessage("LAUNO", "Je télécharge ma voix française personnelle (environ 67 Mo). Elle fonctionnera ensuite sans Internet.")
+                        return
+                    }
+                }
+            }
+        }
+        try {
+            val request = DownloadManager.Request(Uri.parse(LAUNO_VOICE_URL))
+                .setTitle("LAUNO – Voix française")
+                .setDescription("Installation de la voix neuronale féminine française hors ligne")
+                .setAllowedNetworkTypes(DownloadManager.Request.NETWORK_WIFI or DownloadManager.Request.NETWORK_MOBILE)
+                .setAllowedOverMetered(true)
+                .setAllowedOverRoaming(false)
+                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                .setDestinationInExternalFilesDir(this, Environment.DIRECTORY_DOWNLOADS, LAUNO_VOICE_ARCHIVE)
+            val id = manager.enqueue(request)
+            prefs.edit().putLong(KEY_LAUNO_VOICE_DOWNLOAD_ID, id).apply()
+            appendMessage("LAUNO", "Je télécharge ma voix neuronale française (environ 67 Mo). Après installation, je parlerai avec ma voix locale sans dépendre de Google.")
+        } catch (e: Exception) {
+            appendMessage("LAUNO", "Impossible de télécharger ma voix personnelle : " + (e.message ?: "erreur inconnue"))
+        }
+    }
+
+    private fun installLaunoVoiceModel() {
+        Thread {
+            try {
+                val archive = File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), LAUNO_VOICE_ARCHIVE)
+                if (!archive.isFile || archive.length() < 10_000_000L) throw IllegalStateException("archive vocale absente ou incomplète")
+                val ready = LaunoNeuralVoice.installFromArchive(this, archive)
+                runOnUiThread {
+                    if (ready) appendMessage("LAUNO", "Ma voix personnelle est installée et prête. Je parlerai désormais hors ligne avec ma voix neuronale française.")
+                    else appendMessage("LAUNO", "Le moteur de ma voix n'a pas réussi à charger le modèle. Je vais conserver la voix Android provisoirement.")
+                }
+            } catch (e: Exception) {
+                runOnUiThread { appendMessage("LAUNO", "Installation de ma voix impossible : " + (e.message ?: "erreur inconnue")) }
+            }
+        }.start()
+    }
+
     private fun qwenModelFile(): File? =
         getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)?.let { File(it, QWEN_FILE_NAME) }
 
@@ -1143,6 +1205,15 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         speechRecognizer?.cancel()
         listeningActive = false
         face.setSpeaking(true)
+        if (LaunoNeuralVoice.isReady()) {
+            val started = LaunoNeuralVoice.speak(message) {
+                if (!isFinishing && !isDestroyed) {
+                    face.setSpeaking(false)
+                    startListening()
+                }
+            }
+            if (started) return
+        }
         tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(id: String?) {
                 runOnUiThread { if (!isFinishing) face.setSpeaking(true) }
@@ -1474,6 +1545,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         uiHandler.removeCallbacksAndMessages(null)
         listeningActive = false
         restartingListening = false
+        LaunoNeuralVoice.stop()
         speechRecognizer?.destroy()
         speechRecognizer = null
         if (downloadReceiverRegistered) unregisterReceiver(qwenDownloadReceiver)
