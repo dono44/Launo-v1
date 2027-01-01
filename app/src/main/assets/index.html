@@ -1,6 +1,7 @@
-<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><meta name="theme-color" content="#020817"><title>LAUNO</title>
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><meta name="theme-color" content="#020817"><title>LAUNO</title>
 <style>
-:root{--cyan:#12dfff;--blue:#167bff;--violet:#a64cff;--bg:#020817;--white:#f5f8ff}
+:root{--cyan:#42eaff;--blue:#287bff;--violet:#a86aff;--bg:#020817;--white:#f5f8ff}
 *{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:var(--bg);color:var(--white);font-family:Roboto,"Segoe UI",Arial,sans-serif}
 .app{height:100%;height:100dvh;display:flex;flex-direction:column;position:relative;overflow:hidden;background:radial-gradient(ellipse at 63% 46%,#10173a 0,#050b1b 35%,#020817 75%)}
 .top{height:13%;min-height:84px;max-height:132px;display:flex;align-items:center;justify-content:space-between;padding:12px 5.5%;z-index:5}
@@ -11,17 +12,18 @@
 .menu{position:absolute;z-index:3;left:2.5%;top:50%;transform:translateY(-50%);width:min(34%,190px);display:flex;flex-direction:column;gap:clamp(8px,1.8vh,16px)}
 .menu button{min-height:clamp(48px,7.2vh,72px);border:1px solid #2778d9;border-radius:22px;background:linear-gradient(115deg,rgba(8,19,45,.94),rgba(8,12,32,.78));box-shadow:0 0 10px #0b55a944,inset 0 0 10px #1a62a622;color:#f5f8ff;display:flex;align-items:center;text-align:left;padding:7px 8px;gap:7px;font-size:clamp(10px,2.4vw,14px);line-height:1.15}
 .menu .ico{flex:0 0 27px;text-align:center;color:#12dfff;font-size:clamp(18px,4.7vw,27px);text-shadow:0 0 10px #00bfff}
-.bottom{z-index:4;display:flex;flex-direction:column;align-items:center;gap:14px;padding:8px 4.2% max(14px,env(safe-area-inset-bottom))}
+.bottom{z-index:4;display:flex;flex-direction:column;align-items:center;gap:12px;padding:8px 4.2% max(14px,env(safe-area-inset-bottom))}
 .mic{width:clamp(84px,22vw,126px);height:clamp(84px,22vw,126px);border-radius:50%;border:2px solid #19dfff;background:radial-gradient(circle at 35% 25%,#1748a2,#071a59 70%);box-shadow:0 0 14px #087bff,0 0 30px #742bff88,inset 0 0 16px #2c8dff88;color:#dffaff;font-size:clamp(34px,9vw,52px);position:relative}
 .mic:before{content:"";position:absolute;inset:-8px;border:2px solid #a34dff;border-radius:50%;opacity:.8;filter:blur(1px)}
 .mic.listening{animation:pulse 1.2s infinite;box-shadow:0 0 25px #00eaff,0 0 50px #8a39ff}
-.hint{width:100%;max-width:680px;text-align:center;padding:13px 10px;border:1px solid #147cff;border-radius:40px;background:rgba(5,14,34,.9);box-shadow:0 0 13px #006eff77,inset 0 0 8px #0d5dff33;font-size:clamp(14px,3.8vw,20px)}
+.hint{width:100%;max-width:680px;text-align:center;padding:12px 10px;border:1px solid #147cff;border-radius:40px;background:rgba(5,14,34,.9);box-shadow:0 0 13px #006eff77,inset 0 0 8px #0d5dff33;font-size:clamp(14px,3.8vw,20px)}
 .status{font-size:11px;color:#7cecff;min-height:13px;text-align:center}
 @keyframes pulse{50%{transform:scale(1.05);filter:brightness(1.3)}}
 @media (orientation:landscape){.top{height:18%}.menu{width:185px;left:2%}.bottom{position:absolute;bottom:2%;left:50%;transform:translateX(-50%);width:min(55%,600px)}.mic{width:82px;height:82px}.hint{font-size:15px}}
+@media (max-height:650px){.top{min-height:65px}.menu{gap:5px}.menu button{min-height:40px}.bottom{gap:6px}.mic{width:68px;height:68px}}
 </style></head><body><div class="app">
-<header class="top"><div><div class="brand">LAUNO</div><div class="version">v1.10.0</div></div><div><div class="clock" id="clock">--:--</div><div class="date" id="date">--</div></div></header>
-<main class="middle"><canvas id="face" aria-label="Visage holographique de LAUNO"></canvas>
+<header class="top"><div><div class="brand">LAUNO</div><div class="version">v1.10.1</div></div><div><div class="clock" id="clock">--:--</div><div class="date" id="date">--</div></div></header>
+<main class="middle"><canvas id="face" aria-label="Visage féminin holographique réaliste de LAUNO"></canvas>
 <nav class="menu">
 <button onclick="act('call')"><span class="ico">☎</span><span>Appeler<br>un contact</span></button>
 <button onclick="act('sms')"><span class="ico">▣</span><span>Envoyer un SMS</span></button>
@@ -35,11 +37,42 @@ const $=id=>document.getElementById(id);
 function tick(){const d=new Date();$('clock').textContent=d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});$('date').textContent=d.toLocaleDateString('fr-FR',{weekday:'short',day:'numeric',month:'short',year:'numeric'});}tick();setInterval(tick,1000);
 function act(name){if(window.LaunoNative&&LaunoNative.action)LaunoNative.action(name);}
 window.LaunoUI={status(t){$('status').textContent=t||'';},listening(v){$('mic').classList.toggle('listening',!!v);$('hint').textContent=v?'Je t’écoute… parle maintenant':'Je t’écoute… dis « Launo »…';}};
-const canvas=$('face'),ctx=canvas.getContext('2d');let dots=[],w=0,h=0,t=0;
-function resize(){const r=canvas.getBoundingClientRect(),d=Math.min(devicePixelRatio||1,2);w=r.width;h=r.height;canvas.width=Math.round(w*d);canvas.height=Math.round(h*d);ctx.setTransform(d,0,0,d,0,0);dots=[];const count=Math.max(5000,Math.min(12000,Math.round(w*h/100)));for(let i=0;i<count;i++){let x,y,z=Math.random();if(z<.4){let a=Math.random()*Math.PI*2,rr=Math.sqrt(Math.random());x=.61+Math.cos(a)*.23*rr;y=.48+Math.sin(a)*.37*rr;}else{x=Math.random()*.7+.27;y=Math.random()*.96+.02;}dots.push({x,y,p:Math.random()*6.28,r:.4+Math.random()*1.3,z});}}
-function draw(){t+=.018;ctx.clearRect(0,0,w,h);const cx=w*.62,cy=h*.49,rx=Math.min(w*.33,h*.43),ry=Math.min(h*.45,w*.35);let glow=ctx.createRadialGradient(cx,cy,rx*.08,cx,cy,rx*1.45);glow.addColorStop(0,'rgba(14,79,158,.18)');glow.addColorStop(.6,'rgba(80,35,160,.09)');glow.addColorStop(1,'rgba(0,0,0,0)');ctx.fillStyle=glow;ctx.fillRect(0,0,w,h);
-for(const d of dots){let px=d.x*w+Math.sin(t+d.p)*1.5,py=d.y*h+Math.cos(t*.8+d.p)*1.1,color=d.z<.4?'65,218,255':d.z<.7?'151,82,255':'80,160,255',alpha=.3+.65*(.5+.5*Math.sin(t*2+d.p));ctx.fillStyle='rgba('+color+','+alpha+')';ctx.beginPath();ctx.arc(px,py,d.r,0,Math.PI*2);ctx.fill();}
-function line(p,c,wd){ctx.beginPath();p.forEach((v,i)=>i?ctx.lineTo(cx+v[0]*rx,cy+v[1]*ry):ctx.moveTo(cx+v[0]*rx,cy+v[1]*ry));ctx.strokeStyle=c;ctx.lineWidth=wd;ctx.lineCap='round';ctx.stroke();}
-ctx.save();ctx.shadowBlur=14;ctx.shadowColor='#16aaff';for(let s of [-1,1]){let ex=cx+s*rx*.39,ey=cy-ry*.08;ctx.beginPath();ctx.ellipse(ex,ey,rx*.16,ry*.045,0,0,Math.PI*2);ctx.fillStyle='#06132d';ctx.fill();ctx.strokeStyle='#c9a9ff';ctx.lineWidth=2;ctx.stroke();ctx.beginPath();ctx.arc(ex,ey,Math.min(rx,ry)*.045,0,Math.PI*2);ctx.fillStyle='#10dfff';ctx.fill();ctx.beginPath();ctx.arc(ex,ey,Math.min(rx,ry)*.02,0,Math.PI*2);ctx.fillStyle='#071126';ctx.fill();line([[s*.22,-.20],[s*.38,-.22],[s*.53,-.20]],'#d79bff',3);}line([[0,-.05],[-.025,.12],[0,.20],[.045,.21]],'#a8eaff',2.2);line([[-.17,.37],[-.08,.34],[0,.36],[.08,.34],[.17,.37]],'#ff7bcf',3);ctx.restore();requestAnimationFrame(draw);}
-new ResizeObserver(resize).observe(canvas);resize();draw();
+const canvas=$('face'),ctx=canvas.getContext('2d',{alpha:true});let dots=[],w=0,h=0,t=0,lastFrame=0,scale=1;
+const TAU=Math.PI*2,rand=(a,b)=>a+Math.random()*(b-a);
+function add(x,y,z,r=1){if(x>.20&&x<.98&&y>.02&&y<.99)dots.push({x,y,z,r:rand(r*.55,r*1.35),p:rand(0,TAU),speed:rand(.65,1.3)});}
+function buildFace(){
+ dots=[];const R=Math.random;
+ // Silhouette volumique du crâne et de la chevelure, avec plusieurs couches de profondeur.
+ for(let i=0;i<5600;i++){const a=R()*TAU,q=Math.sqrt(R()),yy=Math.sin(a)*.355*q, jaw=1-.19*Math.max(0,yy/.355);add(.625+Math.cos(a)*.255*q*jaw,.445+yy,1,rand(.65,1.35));}
+ for(let i=0;i<5200;i++){const a=R()*TAU,q=Math.sqrt(R()),x=.625+Math.cos(a)*.335*q,y=.425+Math.sin(a)*.405*q;if(y<.77||Math.abs(x-.625)>.22)add(x,y,0,rand(.65,1.45));}
+ // Mèches longues et ondulées, dessinées par des rubans de points.
+ for(let s of [-1,1])for(let k=0;k<22;k++){const start=rand(.18,.36),phase=rand(0,TAU),len=rand(.36,.53);for(let j=0;j<90;j++){const u=j/89,y=start+u*len,x=.625+s*(.22+.035*Math.sin(u*8+phase)+.055*u);add(x+rand(-.009,.009),y,0,rand(.55,1.2));}}
+ // Sourcils, paupières, contours des yeux, iris, pupilles et reflets.
+ for(let s of [-1,1]){const ex=.625+s*.105,ey=.445;for(let i=0;i<850;i++){const u=R()*2-1;add(ex+u*.073,ey-.043+.018*u*u+rand(-.008,.008),2,.9);}
+ for(let i=0;i<1250;i++){const a=R()*TAU;const u=Math.cos(a),v=Math.sin(a);add(ex+u*.069,ey+v*.027*(.7+.3*Math.abs(u)),3,.9);}
+ for(let i=0;i<750;i++){const a=R()*TAU,q=Math.sqrt(R());add(ex+Math.cos(a)*.028*q,ey+Math.sin(a)*.021*q,4,1.05);}
+ for(let i=0;i<260;i++){const a=R()*TAU;add(ex+Math.cos(a)*.010,ey+Math.sin(a)*.011,5,1.15);}
+ for(let i=0;i<210;i++){const u=R()*.14-.07;add(ex+u,ey-.03-Math.sqrt(Math.max(0,1-(u/.075)**2))*.012,6,.8);}}
+ // Nez : arête, pointe, ailes et narines.
+ for(let i=0;i<1050;i++){const y=rand(.455,.595),v=(y-.455)/.14;add(.625+rand(-1,1)*(.004+v*.018),y,7,.8);}
+ for(let i=0;i<260;i++){const s=R()<.5?-1:1;add(.625+s*rand(.012,.036),rand(.574,.598),7,.8);}
+ // Lèvres dessinées selon un arc de Cupidon et une lèvre inférieure plus pleine.
+ for(let i=0;i<1250;i++){const u=rand(-1,1),x=.625+u*.085,edge=Math.abs(u),upper=.632-.012*(1-edge)+.008*Math.exp(-((edge-.25)*9)**2),lower=.642+.018*(1-edge);add(x,(R()<.52?upper:lower)+rand(-.004,.004),8,1);}
+ // Pommettes, menton, cou et épaules.
+ for(let i=0;i<1800;i++){const s=R()<.5?-1:1;add(.625+s*rand(.13,.22),rand(.52,.63),9,.8);}
+ for(let i=0;i<1700;i++){const y=rand(.78,.98),x=.625+rand(-1,1)*(.10+(y-.78)*.55);add(x,y,10,.85);}
+ // Poussière flottante autour du visage.
+ for(let i=0;i<900;i++)add(rand(.28,.96),rand(.05,.95),11,.55);
+}
+function resize(){const r=canvas.getBoundingClientRect();const d=Math.min(devicePixelRatio||1,1.5);w=r.width;h=r.height;canvas.width=Math.round(w*d);canvas.height=Math.round(h*d);ctx.setTransform(d,0,0,d,0,0);scale=d;buildFace();}
+function draw(now){requestAnimationFrame(draw);if(now-lastFrame<33)return;lastFrame=now;t+=.025;ctx.clearRect(0,0,w,h);const cx=w*.625,cy=h*.47,rx=Math.min(w*.36,h*.46),ry=Math.min(h*.47,w*.42);
+ const glow=ctx.createRadialGradient(cx,cy,rx*.08,cx,cy,rx*1.45);glow.addColorStop(0,'rgba(24,113,220,.19)');glow.addColorStop(.52,'rgba(92,50,190,.10)');glow.addColorStop(1,'rgba(0,0,0,0)');ctx.fillStyle=glow;ctx.fillRect(0,0,w,h);
+ // Les points sont rendus par lots de couleur pour limiter les changements d'état Canvas.
+ for(let z=0;z<12;z++){ctx.fillStyle=['rgba(157,111,255,.82)','rgba(80,218,255,.8)','rgba(176,139,255,.86)','rgba(255,215,244,.9)','rgba(69,224,255,.96)','rgba(8,20,45,.96)','rgba(255,218,246,.9)','rgba(169,230,255,.9)','rgba(255,119,201,.95)','rgba(255,164,218,.8)','rgba(74,169,255,.7)','rgba(100,218,255,.48)'][z];ctx.beginPath();
+ for(const p of dots){if(p.z!==z)continue;const drift=Math.sin(t*p.speed+p.p)*(z===0?2.4:1.05),px=p.x*w+drift,py=p.y*h+Math.cos(t*.7+p.p)*.9;const blink=(z>=3&&z<=6)?Math.max(.15,1-.86*Math.exp(-((Math.sin(t*.37)*2.1)*12)**2)):1;const rad=p.r*(z===8?1+.13*Math.sin(t*5+p.p):1)*blink;ctx.moveTo(px+rad,py);ctx.arc(px,py,rad,0,TAU);}
+ ctx.fill();}
+ // Filaments lumineux très fins qui relient certaines particules des traits du visage.
+ ctx.strokeStyle='rgba(78,203,255,.13)';ctx.lineWidth=.55;for(let k=0;k<65;k++){const a=dots[(k*137)%dots.length],b=dots[(k*137+9)%dots.length];if(a&&b&&a.z===b.z&&a.z>=2&&a.z<=8){ctx.beginPath();ctx.moveTo(a.x*w,a.y*h);ctx.lineTo(b.x*w,b.y*h);ctx.stroke();}}
+}
+new ResizeObserver(resize).observe(canvas);resize();requestAnimationFrame(draw);
 </script></body></html>
