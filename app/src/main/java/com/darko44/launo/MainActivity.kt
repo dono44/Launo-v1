@@ -532,7 +532,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         val lower = message.lowercase(Locale.FRENCH)
         when {
             pendingContactChoices.isNotEmpty() -> {
-                val choice = Regex("""^\\s*(\\d+)\\s*$""").matchEntire(lower)?.groupValues?.get(1)?.toIntOrNull()
+                val choice = Regex("""^\s*(\d+)\s*$""").matchEntire(lower)?.groupValues?.get(1)?.toIntOrNull()
                 if (lower in listOf("annule", "annuler", "non", "stop")) {
                     pendingContactChoices = emptyList()
                     reply("Choix du contact annulé.")
