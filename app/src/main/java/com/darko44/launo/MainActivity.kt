@@ -474,6 +474,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     }
                     "clear" -> confirmClearConversation()
                     "music" -> requestMusicLibrary()
+                    "notification" -> sendLaunoNotification("LAUNO", "Notification de test : les alertes LAUNO sont actives.")
                     "settings" -> showPcServerSettings()
                     "about" -> AlertDialog.Builder(this@MainActivity)
                         .setTitle("LAUNO v1.10.3")
@@ -567,6 +568,12 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             }
             lower in listOf("supprime la conversation", "efface la conversation", "supprimer la conversation", "effacer la conversation", "vide la conversation", "efface tout", "supprime tout") -> {
                 confirmClearConversation()
+                return
+            }
+            lower.startsWith("envoie une notification ") || lower.startsWith("notification ") -> {
+                val content = message.substringAfter(" ").substringAfter(" ", "").trim().ifBlank { "Notification envoyée par LAUNO." }
+                sendLaunoNotification("LAUNO", content)
+                reply("Je viens de créer une notification sur ton téléphone.")
                 return
             }
             lower.startsWith("appelle ") || lower.startsWith("apelle ") || lower.startsWith("appeler ") || lower.startsWith("téléphone ") || lower.startsWith("telephone ") -> {
