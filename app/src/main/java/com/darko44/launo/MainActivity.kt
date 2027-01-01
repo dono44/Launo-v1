@@ -397,7 +397,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             letterSpacing = 0.04f
             typeface = android.graphics.Typeface.DEFAULT_BOLD
             setTextColor(0xFF52DFFF.toInt())
-            shadowLayer(dp(9).toFloat(), 0f, 0f, 0xFF176DFF.toInt())
+            setShadowLayer(dp(9).toFloat(), 0f, 0f, 0xFF176DFF.toInt())
         }
         val version = TextView(this).apply {
             text = "v1.9.6"
@@ -456,7 +456,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         val menuItems = listOf(
             menuButton("☎", "Appeler un contact") { showCallDialog() },
             menuButton("SMS", "Envoyer un SMS") { showSmsComposer() },
-            menuButton("♟", "Mes contacts") { requestContactAction("", "call") },
+            menuButton("♟", "Mes contacts") { showCallDialog() },
             menuButton("▤", "Supprimer la conversation") { confirmClearConversation() },
             menuButton("⚙", "Paramètres") { showPcServerSettings() },
             menuButton("ⓘ", "À propos") {
