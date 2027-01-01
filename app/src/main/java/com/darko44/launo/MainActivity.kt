@@ -1623,8 +1623,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     try {
                         stopFilteredAudioInput()
                         val filtered = FilteredAudioInput.create(this)
-                        filtered.start()
                         filteredAudioInput = filtered
+                        filtered.start()
                         intent.putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, filtered.recognizerInput)
                         intent.putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_CHANNEL_COUNT, 1)
                         intent.putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_ENCODING, android.media.AudioFormat.ENCODING_PCM_16BIT)
