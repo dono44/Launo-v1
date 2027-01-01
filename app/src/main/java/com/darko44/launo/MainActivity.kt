@@ -1189,17 +1189,22 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun placeCall(contact: LaunoContact) {
-        // ACTION_DIAL fonctionne sans permission CALL_PHONE et laisse l'utilisateur valider l'appel.
+        // Appel direct après la demande vocale et l'autorisation Android CALL_PHONE.
         try {
-            val intent = Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", contact.number, null))
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) {
+                pendingCallContact = contact
+                callPermissionLauncher.launch(Manifest.permission.CALL_PHONE)
+                return
+            }
+            val intent = Intent(Intent.ACTION_CALL, Uri.fromParts("tel", contact.number, null))
             if (intent.resolveActivity(packageManager) == null) {
-                appendMessage("LAUNO", "Aucune application Téléphone n'est disponible sur ce téléphone.")
+                appendMessage("LAUNO", "Aucune application Téléphone compatible n'est disponible.")
                 return
             }
             startActivity(intent)
-            appendMessage("LAUNO", "Numéro de " + contact.name + " ouvert dans l'application Téléphone. Appuie sur Appeler pour lancer l'appel.")
+            appendMessage("LAUNO", "J'appelle " + contact.name + ".")
         } catch (e: Exception) {
-            appendMessage("LAUNO", "Impossible d'ouvrir l'application Téléphone : " + (e.message ?: "erreur inconnue"))
+            appendMessage("LAUNO", "Impossible de lancer l'appel : " + (e.message ?: "erreur inconnue"))
         } finally { pendingCallContact = null }
     }
 
@@ -1224,21 +1229,22 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         val contact = pendingSmsContact ?: return
         val body = pendingSmsBody
         try {
-            // Ouvre l'application SMS par ACTION_SENDTO : pas de dépendance à SmsManager,
-            // au rôle SMS par défaut ni à une permission SEND_SMS parfois refusée par Android.
-            val intent = Intent(Intent.ACTION_SENDTO, Uri.fromParts("smsto", contact.number, null)).apply {
-                putExtra("sms_body", body)
-            }
-            if (intent.resolveActivity(packageManager) == null) {
-                appendMessage("LAUNO", "Aucune application SMS compatible n'est installée.")
+            // Envoi réel depuis LAUNO après confirmation vocale explicite « oui ».
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.SEND_SMS) != PackageManager.PERMISSION_GRANTED) {
+                smsPermissionLauncher.launch(Manifest.permission.SEND_SMS)
                 return
             }
-            startActivity(intent)
-            appendMessage("LAUNO", "SMS préparé pour " + contact.name + ". Vérifie le texte puis appuie sur Envoyer dans ton application SMS.")
-            speakAsLauno("J'ai préparé le SMS pour " + contact.name + ". Vérifie-le puis appuie sur Envoyer.", "launo_sms_ready")
+            val manager = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                getSystemService(SmsManager::class.java) ?: SmsManager.getDefault()
+            } else SmsManager.getDefault()
+            val parts = manager.divideMessage(body)
+            if (parts.size > 1) manager.sendMultipartTextMessage(contact.number, null, parts, null, null)
+            else manager.sendTextMessage(contact.number, null, body, null, null)
+            appendMessage("LAUNO", "Demande d'envoi du SMS transmise à Android pour " + contact.name + ".")
+            speakAsLauno("J'ai envoyé le SMS à " + contact.name + ".", "launo_sms_sent")
             clearPendingSms()
         } catch (e: Exception) {
-            appendMessage("LAUNO", "Impossible d'ouvrir l'application SMS : " + (e.message ?: "erreur inconnue"))
+            appendMessage("LAUNO", "Échec de l'envoi du SMS : " + (e.message ?: "erreur inconnue"))
             clearPendingSms()
         }
     }
