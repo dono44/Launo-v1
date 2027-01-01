@@ -13,6 +13,7 @@ import android.app.DownloadManager
 import android.os.Environment
 import android.os.Build
 import android.database.Cursor
+import android.database.ContentObserver
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.ContactsContract
@@ -73,6 +74,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private val webExecutor = Executors.newSingleThreadExecutor()
     private val prefs by lazy { getSharedPreferences("launo_chat", MODE_PRIVATE) }
     private var downloadReceiverRegistered = false
+    private var smsObserver: ContentObserver? = null
+    private var lastObservedSmsKey: String = ""
     private var pendingContactAction: String? = null
     private var pendingContactName: String = ""
     private var pendingContactBody: String = ""
@@ -832,6 +835,44 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         } catch (e: Exception) {
             appendMessage("LAUNO", "Impossible de lire le dernier SMS : ${e.message ?: "erreur inconnue"}.")
         }
+    }
+
+
+    private fun registerSmsObserver() {
+        if (smsObserver != null || ContextCompat.checkSelfPermission(this, Manifest.permission.READ_SMS) != PackageManager.PERMISSION_GRANTED) return
+        smsObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) {
+                super.onChange(selfChange)
+                uiHandler.postDelayed({
+                    if (isFinishing || isDestroyed) return@postDelayed
+                    try {
+                        val sms = loadRecentSms(1).firstOrNull() ?: return@postDelayed
+                        val key = "${sms.address}|${sms.date}|${sms.body}"
+                        if (key == lastObservedSmsKey) return@postDelayed
+                        lastObservedSmsKey = key
+                        val announcement = "Nouveau SMS reçu de ${sms.sender}. Dis « lis le message » si tu veux que je te le lise."
+                        appendMessage("LAUNO", announcement)
+                        speakAsLauno(announcement, "launo_new_sms")
+                    } catch (_: Exception) { }
+                }, 700L)
+            }
+        }
+        contentResolver.registerContentObserver(Uri.parse("content://sms/inbox"), true, smsObserver!!)
+    }
+
+    private fun unregisterSmsObserver() {
+        smsObserver?.let { contentResolver.unregisterContentObserver(it) }
+        smsObserver = null
+    }
+
+    override fun onResume() {
+        super.onResume()
+        registerSmsObserver()
+    }
+
+    override fun onPause() {
+        unregisterSmsObserver()
+        super.onPause()
     }
 
     private fun showSmsComposer(prefillNumber: String = "", initialBody: String = "") {
