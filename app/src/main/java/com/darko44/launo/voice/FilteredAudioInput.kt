@@ -21,6 +21,7 @@ class FilteredAudioInput private constructor(
     private val suppressor: NoiseSuppressor?
 ) {
     private val running = AtomicBoolean(true)
+    private val resourcesReleased = AtomicBoolean(false)
     private val worker = Thread({
         val buffer = ShortArray(1600)
         try {
@@ -66,6 +67,7 @@ class FilteredAudioInput private constructor(
     }
 
     private fun stopRecorder() {
+        if (!resourcesReleased.compareAndSet(false, true)) return
         try { suppressor?.release() } catch (_: Exception) { }
         try { if (recorder.state == AudioRecord.STATE_INITIALIZED) recorder.release() } catch (_: Exception) { }
     }
