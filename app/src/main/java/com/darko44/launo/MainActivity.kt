@@ -847,24 +847,87 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             return
         }
         when (matches.size) {
-            0 -> appendMessage("LAUNO", "Je n'ai trouvé aucun numéro pour « $name ». Vérifie le nom dans tes contacts.")
-            1 -> confirmContactAction(matches.first(), action, body)
-            else -> AlertDialog.Builder(this).setTitle("Quel contact veux-tu utiliser ?")
-                .setItems(matches.map { "${it.name} — ${it.number}" }.toTypedArray()) { _, which ->
-                    confirmContactAction(matches[which], action, body)
-                }.setNegativeButton("Annuler", null).show()
+            0 -> reply("Aucun numéro trouvé pour $name. Vérifie tes contacts.")
+            1 -> continueContactAction(matches.first(), action, body)
+            else -> {
+                val choices = matches.mapIndexed { index, contact -> "${index + 1}. ${contact.name} — ${contact.number}" }
+                AlertDialog.Builder(this).setTitle("Choisis un contact")
+                    .setItems(choices.toTypedArray()) { _, which -> continueContactAction(matches[which], action, body) }
+                    .setNegativeButton("Annuler", null).show()
+            }
         }
     }
 
-    private fun confirmContactAction(contact: LaunoContact, action: String, body: String) {
+    private fun continueContactAction(contact: LaunoContact, action: String, body: String) {
         if (action == "call") {
-            AlertDialog.Builder(this).setTitle("Appeler ${contact.name} ?")
-                .setMessage("Numéro : ${contact.number}\nAndroid ouvrira l'application Téléphone. Tu confirmeras l'appel.")
-                .setPositiveButton("Continuer") { _, _ ->
-                    try { startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(contact.number)))) }
-                    catch (e: Exception) { appendMessage("LAUNO", "Impossible d'ouvrir le téléphone : ${e.message ?: "erreur inconnue"}.") }
-                }.setNegativeButton("Annuler", null).show()
-        } else showSmsComposer(contact.number, body)
+            pendingCallContact = contact
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED) placeCall(contact)
+            else callPermissionLauncher.launch(Manifest.permission.CALL_PHONE)
+        } else {
+            pendingSmsContact = contact
+            if (body.isNotBlank()) {
+                pendingSmsBody = body
+                awaitingSmsConfirmation = true
+                val prompt = "Je vais envoyer à " + contact.name + " : " + body + ". Dis oui pour envoyer ou non pour annuler."
+                appendMessage("LAUNO", prompt)
+                speakAsLauno(prompt, "launo_sms_confirm")
+            } else {
+                awaitingSmsBody = true
+                val prompt = "Quel message veux-tu envoyer à " + contact.name + " ?"
+                appendMessage("LAUNO", prompt)
+                speakAsLauno(prompt, "launo_sms_body")
+            }
+        }
+    }
+
+    private fun placeCall(contact: LaunoContact) {
+        try {
+            startActivity(Intent(Intent.ACTION_CALL, Uri.parse("tel:" + Uri.encode(contact.number))))
+            appendMessage("LAUNO", "Appel vers " + contact.name + " lancé.")
+        } catch (e: Exception) {
+            appendMessage("LAUNO", "Impossible de lancer l'appel : " + (e.message ?: "erreur inconnue"))
+        } finally { pendingCallContact = null }
+    }
+
+    private val callPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val contact = pendingCallContact
+        if (granted && contact != null) placeCall(contact)
+        else { pendingCallContact = null; appendMessage("LAUNO", "Permission d'appel refusée. Aucun appel lancé.") }
+    }
+
+    private val smsPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) sendPendingSmsNow()
+        else { clearPendingSms(); appendMessage("LAUNO", "Permission SMS refusée. Aucun message envoyé.") }
+    }
+
+    private fun sendPendingSms() {
+        if (pendingSmsContact == null || pendingSmsBody.isBlank()) { clearPendingSms(); reply("SMS incomplet. Annulation."); return }
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED) sendPendingSmsNow()
+        else smsPermissionLauncher.launch(Manifest.permission.SEND_SMS)
+    }
+
+    private fun sendPendingSmsNow() {
+        val contact = pendingSmsContact ?: return
+        val body = pendingSmsBody
+        try {
+            val manager = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) getSystemService(SmsManager::class.java) else SmsManager.getDefault()
+            val parts = manager.divideMessage(body)
+            if (parts.size > 1) manager.sendMultipartTextMessage(contact.number, null, parts, null, null)
+            else manager.sendTextMessage(contact.number, null, body, null, null)
+            clearPendingSms()
+            appendMessage("LAUNO", "SMS envoyé à " + contact.name + ".")
+            speakAsLauno("Le SMS a été envoyé à " + contact.name + ".", "launo_sms_sent")
+        } catch (e: Exception) {
+            appendMessage("LAUNO", "Échec de l'envoi du SMS : " + (e.message ?: "erreur inconnue"))
+            clearPendingSms()
+        }
+    }
+
+    private fun clearPendingSms() {
+        pendingSmsContact = null
+        pendingSmsBody = ""
+        awaitingSmsBody = false
+        awaitingSmsConfirmation = false
     }
 
     private fun offlineReply(raw: String): String {
