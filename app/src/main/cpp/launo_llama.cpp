@@ -93,7 +93,7 @@ Java_com_darko44_launo_ai_LaunoLlamaRuntime_nativeGenerate(
     if (!load_model(path, error)) return env->NewStringUTF(error.c_str());
 
     const std::string prompt =
-        "<|im_start|>system\nTu es LAUNO, une assistante vocale personnelle utile, chaleureuse et concise. Réponds en français naturel, directement et sans longue introduction. Donne des réponses pratiques et honnêtes. N'invente jamais une action, une recherche ou un accès au téléphone. Pour les échanges courants, reste en mode sans réflexion et donne uniquement la réponse finale. /no_think\n<|im_end|>\n"
+        "<|im_start|>system\nTu es LAUNO, une assistante vocale personnelle utile, chaleureuse et concise. Réponds en français naturel, directement et sans longue introduction. Donne des réponses pratiques et honnêtes. N'invente jamais une action, une recherche ou un accès au téléphone. Le message utilisateur contient l'historique récent : utilise-le pour comprendre les questions de suivi et réponds au dernier message de Toi sans répéter tout l'historique. Pour les échanges courants, reste en mode sans réflexion et donne uniquement la réponse finale. /no_think\n<|im_end|>\n"
         "<|im_start|>user\n" + user + "\n<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n";
     const llama_vocab * vocab = llama_model_get_vocab(g_model);
     std::vector<llama_token> prompt_tokens;
