@@ -579,7 +579,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     "notification" -> sendLaunoNotification("LAUNO", "Notification de test : les alertes LAUNO sont actives.")
                     "settings" -> showLaunoVoiceSettings()
                     "about" -> AlertDialog.Builder(this@MainActivity)
-                        .setTitle("LAUNO v1.10.3")
+                        .setTitle("LAUNO v1.11.2")
                         .setMessage("Ton assistante personnelle. IA locale, commandes vocales, appels, SMS et recherches Internet.")
                         .setPositiveButton("Fermer", null).show()
                 }
