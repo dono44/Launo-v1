@@ -1245,7 +1245,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         speechRecognizer?.cancel()
         listeningActive = false
         face.setSpeaking(true)
-        if (LaunoNeuralVoice.isReady()) {
+        if ((prefs.getString("launo_voice_engine", "neural") ?: "neural") == "neural" && LaunoNeuralVoice.isReady()) {
             val started = LaunoNeuralVoice.speak(message) { success ->
                 runOnUiThread {
                     if (!isFinishing && !isDestroyed) {
@@ -1392,7 +1392,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     }
                 }.start()
             }
-            .setNeutralButton("Fermer", null).show()
+            .show()
     }
 
     private fun showPcServerSettings() {
@@ -1629,7 +1629,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                         .thenByDescending { it.quality }
                         .thenBy { !it.locale.country.equals("FR", ignoreCase = true) })
                     ?.firstOrNull()
-                if (frenchVoice != null) tts?.voice = frenchVoice
+                val savedVoiceName = prefs.getString("launo_android_voice_name", "") ?: ""
+                val savedVoice = tts?.voices?.firstOrNull { it.name == savedVoiceName && it.locale.language.equals("fr", true) }
+                if (savedVoice != null) tts?.voice = savedVoice else if (frenchVoice != null) tts?.voice = frenchVoice
                 tts?.setSpeechRate(0.96f)
                 tts?.setPitch(1.04f)
             }
