@@ -81,6 +81,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private var acceptNextSpeech = false
     private var speechStartToken = 0
     private val webExecutor = Executors.newSingleThreadExecutor()
+    private val aiExecutor = Executors.newSingleThreadExecutor()
     private val prefs by lazy { getSharedPreferences("launo_chat", MODE_PRIVATE) }
     private var downloadReceiverRegistered = false
     private var smsObserver: ContentObserver? = null
@@ -747,7 +748,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 reply("Je suis LAUNO, ton assistante Android. Mes fonctions IA avancées sont encore en cours d'intégration.")
             Regex("""^(hey|hé)[ !.?]*$""").matches(lower) -> reply("Je suis là !")
             else -> {
-                webExecutor.execute {
+                aiExecutor.execute {
                     val modelFile = qwenModelFile()
                     // Le cache SHA-256 sert au suivi du téléchargement, pas à bloquer
                     // l'utilisation du modèle si Android a modifié la date du fichier.
@@ -1467,45 +1468,20 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun openWebSearch(query: String) {
-        appendMessage("LAUNO", "Je recherche sur le Web et je récupère les premiers résultats…")
+        val cleanQuery = query.trim().take(300)
+        if (cleanQuery.isBlank()) {
+            reply("Dis-moi ce que tu veux rechercher sur Internet.")
+            return
+        }
+        appendMessage("LAUNO", "Je recherche sur le Web : $cleanQuery")
         webExecutor.execute {
-            try {
-                val searchUrl = "https://html.duckduckgo.com/html/?q=" + URLEncoder.encode(query, "UTF-8")
-                val searchDoc = Jsoup.connect(searchUrl)
-                    .userAgent("Mozilla/5.0 (Android 13; LAUNO)")
-                    .timeout(15000)
-                    .get()
-                val links = searchDoc.select("a.result__a").take(5)
-                val output = StringBuilder()
-                if (links.isEmpty()) {
-                    output.append("Aucun résultat exploitable n'a été retourné. Vérifie la connexion ou réessaie avec d'autres mots-clés.")
-                } else {
-                    output.append("Résultats Web pour : ").append(query).append("\n\n")
-                    links.forEachIndexed { index, link ->
-                        val url = link.absUrl("href")
-                        output.append(index + 1).append(". ").append(link.text()).append("\n")
-                        output.append(url).append("\n")
-                        if (index == 0 && url.startsWith("http")) {
-                            try {
-                                val page = Jsoup.connect(url)
-                                    .userAgent("Mozilla/5.0 (Android 13; LAUNO)")
-                                    .timeout(12000)
-                                    .get()
-                                page.select("script,style,nav,footer,header,noscript").remove()
-                                val text = page.body()?.text().orEmpty().take(3500)
-                                if (text.isNotBlank()) output.append("\nExtrait de la première page :\n").append(text)
-                            } catch (_: Exception) {
-                                output.append("\nLa page principale n'a pas pu être extraite.")
-                            }
-                        }
-                        output.append("\n\n")
-                    }
-                }
-                runOnUiThread { appendMessage("LAUNO – Recherche Web", output.toString()) }
+            val result = try {
+                com.darko44.launo.ai.LaunoWebSearch.search(cleanQuery)
             } catch (e: Exception) {
-                runOnUiThread {
-                    appendMessage("LAUNO", "La recherche Web a échoué : ${e.message ?: "connexion indisponible"}.")
-                }
+                "La recherche Web a échoué : \${e.message ?: "connexion indisponible"}. Vérifie Internet puis réessaie."
+            }
+            runOnUiThread {
+                if (!isFinishing && !isDestroyed) appendMessage("LAUNO – Recherche Web", result)
             }
         }
     }
@@ -1763,6 +1739,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         speechRecognizer = null
         if (downloadReceiverRegistered) unregisterReceiver(qwenDownloadReceiver)
         webExecutor.shutdownNow()
+        aiExecutor.shutdownNow()
         tts?.stop()
         tts?.shutdown()
         super.onDestroy()
