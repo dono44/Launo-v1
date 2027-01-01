@@ -5,13 +5,13 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
-/** Client HTTP vers le serveur llama.cpp du PC. */
+/** Client HTTP vers le serveur llama.cpp du PC. Délais courts pour un retour plus réactif. */
 object LaunoPcClient {
     private fun connection(url: String, apiKey: String, method: String): HttpURLConnection {
         val c = URL(url).openConnection() as HttpURLConnection
         c.requestMethod = method
-        c.connectTimeout = 2500
-        c.readTimeout = 120000
+        c.connectTimeout = 1800
+        c.readTimeout = 45000
         c.setRequestProperty("Authorization", "Bearer $apiKey")
         c.setRequestProperty("Content-Type", "application/json; charset=utf-8")
         c.setRequestProperty("Accept", "application/json")
@@ -30,10 +30,11 @@ object LaunoPcClient {
         val body = JSONObject().apply {
             put("model", "launo-qwen3-8b")
             put("messages", JSONArray()
-                .put(JSONObject().put("role", "system").put("content", "Tu es LAUNO, une assistante personnelle utile. Réponds toujours en français, clairement et naturellement."))
-                .put(JSONObject().put("role", "user").put("content", message)))
-            put("temperature", 0.7)
-            put("max_tokens", 700)
+                .put(JSONObject().put("role", "system").put("content", "Tu es LAUNO, assistante personnelle. Réponds en français, naturellement et de façon concise. Va directement à la réponse."))
+                .put(JSONObject().put("role", "user").put("content", message.take(5000))))
+            put("temperature", 0.55)
+            put("max_tokens", 320)
+            put("stream", false)
         }.toString()
         val c = connection(endpoint, apiKey, "POST")
         return try {
