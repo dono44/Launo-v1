@@ -4,133 +4,247 @@ import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.RadialGradient
 import android.graphics.RectF
+import android.graphics.Shader
 import android.view.View
 import android.view.animation.LinearInterpolator
 import kotlin.math.*
 import kotlin.random.Random
 
 /**
- * Avatar féminin de LAUNO, de face, construit en particules lumineuses.
- * Le mouvement est volontairement léger pour rester fluide sur Android.
+ * Visage holographique de LAUNO : volume du visage, mèches, yeux, lèvres
+ * et halo dessinés en particules animées. Aucun asset réseau n'est requis.
  */
 class ParticleFaceView(context: Context) : View(context) {
-    private data class Dot(val x: Float, val y: Float, val phase: Float, val radius: Float, val zone: Int)
+    private data class Dot(
+        val x: Float,
+        val y: Float,
+        val phase: Float,
+        val radius: Float,
+        val zone: Int
+    )
+
     private val dots = ArrayList<Dot>(22000)
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var time = 0f
-    private var active = false
+    private var speaking = false
     private val animator = ValueAnimator.ofFloat(0f, (Math.PI * 2.0).toFloat()).apply {
-        duration = 4200L
+        duration = 5200L
         repeatCount = ValueAnimator.INFINITE
         interpolator = LinearInterpolator()
-        addUpdateListener { time = it.animatedValue as Float; invalidate() }
+        addUpdateListener {
+            time = it.animatedValue as Float
+            invalidate()
+        }
     }
 
     init {
         isFocusable = false
         val random = Random(44044)
-        fun add(x: Float, y: Float, zone: Int, radius: Float = 0.75f) {
-            if (x in 0.03f..0.97f && y in 0.03f..0.97f) {
-                dots.add(Dot(x, y, random.nextFloat() * 6.28f, radius * (0.65f + random.nextFloat() * 0.8f), zone))
+        fun add(x: Float, y: Float, zone: Int, radius: Float = 0.8f) {
+            if (x in 0.025f..0.975f && y in 0.025f..0.975f) {
+                dots.add(
+                    Dot(
+                        x, y, random.nextFloat() * (2f * PI.toFloat()),
+                        radius * (0.62f + random.nextFloat() * 0.85f), zone
+                    )
+                )
             }
         }
-        // Chevelure longue, contours et mèches.
-        repeat(6200) {
+
+        // Chevelure volumineuse : masse, mèches latérales et courbes lumineuses.
+        repeat(6500) {
             val side = if (random.nextBoolean()) -1f else 1f
-            val y = 0.18f + random.nextFloat() * 0.72f
-            val x = 0.5f + side * (0.20f + random.nextFloat() * 0.18f)
-            add(x, y, 0)
+            val y = 0.12f + random.nextFloat() * 0.78f
+            val x = 0.5f + side * (0.205f + random.nextFloat() * 0.205f)
+            add(x, y, 0, 0.88f)
         }
-        repeat(2600) {
+        repeat(2100) {
             val a = random.nextFloat() * PI.toFloat()
-            val x = 0.5f + cos(a) * (0.25f + random.nextFloat() * 0.08f)
-            val y = 0.40f + sin(a) * 0.36f
-            add(x, y, 0)
+            val r = 0.84f + random.nextFloat() * 0.22f
+            add(0.5f + cos(a) * 0.31f * r, 0.43f + sin(a) * 0.39f * r, 0, 0.9f)
         }
-        // Visage ovale, frontal et symétrique.
-        repeat(6200) {
+        repeat(900) {
+            val side = if (random.nextBoolean()) -1f else 1f
+            val y = 0.22f + random.nextFloat() * 0.65f
+            val x = 0.5f + side * (0.30f + 0.035f * sin(y * 12f))
+            add(x, y, 8, 0.9f)
+        }
+
+        // Peau : nuage dense dans une forme ovale, avec un léger resserrement du menton.
+        repeat(7200) {
             val a = random.nextFloat() * 2f * PI.toFloat()
             val r = sqrt(random.nextFloat())
-            add(0.5f + cos(a) * 0.245f * r, 0.47f + sin(a) * 0.335f * r, 1)
+            val rawY = sin(a) * 0.34f * r
+            val jaw = 1f - 0.18f * max(0f, rawY / 0.34f)
+            add(0.5f + cos(a) * 0.238f * r * jaw, 0.475f + rawY, 1, 0.72f)
         }
-        // Sourcils, yeux et iris regardant droit devant.
-        for (cx in listOf(0.405f, 0.595f)) {
-            repeat(500) {
-                val x = cx + (random.nextFloat() - 0.5f) * 0.105f
-                val y = 0.425f + (random.nextFloat() - 0.5f) * 0.028f
-                add(x, y, 2, 0.95f)
+
+        // Front et arcades sourcilières.
+        for (cx in listOf(0.402f, 0.598f)) {
+            repeat(520) {
+                val u = (random.nextFloat() - 0.5f) * 0.112f
+                val curve = -0.010f * (1f - abs(u) / 0.056f)
+                add(cx + u, 0.407f + curve + (random.nextFloat() - 0.5f) * 0.012f, 2, 0.9f)
             }
-            repeat(420) {
-                val a = random.nextFloat() * 2f * PI.toFloat()
-                add(cx + cos(a) * 0.035f, 0.465f + sin(a) * 0.018f, 3, 1.1f)
+            // Forme en amande des yeux.
+            repeat(620) {
+                val t = random.nextFloat() * 2f * PI.toFloat()
+                val x = cx + cos(t) * 0.052f
+                val y = 0.465f + sin(t) * 0.021f * (0.72f + 0.28f * abs(cos(t)))
+                add(x, y, 3, 0.95f)
             }
-            repeat(150) {
-                add(cx + (random.nextFloat() - 0.5f) * 0.018f,
-                    0.465f + (random.nextFloat() - 0.5f) * 0.018f, 4, 1.2f)
+            // Iris, anneau lumineux et pupille.
+            repeat(440) {
+                val t = random.nextFloat() * 2f * PI.toFloat()
+                val r = sqrt(random.nextFloat())
+                add(cx + cos(t) * 0.021f * r, 0.466f + sin(t) * 0.016f * r, 4, 1.1f)
+            }
+            repeat(180) {
+                val t = random.nextFloat() * 2f * PI.toFloat()
+                add(cx + cos(t) * 0.008f, 0.466f + sin(t) * 0.009f, 5, 1.15f)
+            }
+            // Cils supérieurs.
+            repeat(130) {
+                val u = random.nextFloat() * 0.105f - 0.052f
+                val y = 0.451f - 0.012f * (1f - abs(u) / 0.052f)
+                add(cx + u, y + random.nextFloat() * 0.006f, 6, 0.75f)
             }
         }
-        // Nez délicat et lèvres.
-        repeat(500) {
-            val y = 0.48f + random.nextFloat() * 0.105f
-            add(0.5f + (random.nextFloat() - 0.5f) * (0.018f + (y - 0.48f) * 0.25f), y, 5)
+
+        // Nez : arête douce et ailes du nez.
+        repeat(540) {
+            val y = 0.485f + random.nextFloat() * 0.115f
+            val width = 0.006f + (y - 0.485f) * 0.16f
+            add(0.5f + (random.nextFloat() - 0.5f) * width, y, 7, 0.72f)
         }
-        repeat(700) {
-            val x = (random.nextFloat() - 0.5f) * 0.14f
-            val y = 0.625f + abs(x) * 0.20f + (random.nextFloat() - 0.5f) * 0.012f
-            add(0.5f + x, y, 6, 1.05f)
-        }
-        // Pommettes lumineuses.
-        repeat(700) {
+        repeat(170) {
             val side = if (random.nextBoolean()) -1f else 1f
-            add(0.5f + side * (0.14f + random.nextFloat() * 0.055f),
-                0.555f + (random.nextFloat() - 0.5f) * 0.055f, 7)
+            add(0.5f + side * (0.018f + random.nextFloat() * 0.014f),
+                0.590f + (random.nextFloat() - 0.5f) * 0.012f, 7, 0.85f)
         }
-        // Épaules et cou pour une silhouette féminine complète.
-        repeat(1500) {
+
+        // Lèvres dessinées en deux courbes, avec un creux central naturel.
+        repeat(850) {
+            val u = (random.nextFloat() - 0.5f) * 0.145f
+            val x = 0.5f + u
+            val shape = abs(u) / 0.0725f
+            val upper = 0.635f - 0.012f * (1f - shape) +
+                0.008f * exp(-((abs(u) - 0.018f) * 150f).pow(2))
+            val lower = 0.641f + 0.017f * (1f - shape)
+            val y = if (random.nextBoolean()) upper else lower
+            add(x, y + (random.nextFloat() - 0.5f) * 0.009f, 9, 0.95f)
+        }
+
+        // Pommettes, cou et épaules.
+        repeat(650) {
+            val side = if (random.nextBoolean()) -1f else 1f
+            add(0.5f + side * (0.145f + random.nextFloat() * 0.055f),
+                0.555f + (random.nextFloat() - 0.5f) * 0.055f, 10, 0.75f)
+        }
+        repeat(1200) {
             val y = 0.79f + random.nextFloat() * 0.16f
             val x = 0.5f + (random.nextFloat() - 0.5f) * (0.22f + (y - 0.79f) * 2.4f)
-            add(x, y, 0)
+            add(x, y, 0, 0.85f)
         }
+
         animator.start()
     }
 
-    fun setSpeaking(speaking: Boolean) { active = speaking; invalidate() }
+    /** Active les pulsations des lèvres et l'intensité lumineuse pendant la parole. */
+    fun setSpeaking(value: Boolean) {
+        speaking = value
+        invalidate()
+    }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        val w = width.toFloat(); val h = height.toFloat()
+        val w = width.toFloat()
+        val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
+
         val side = min(w, h) * 0.98f
         val left = (w - side) / 2f
         val top = (h - side) / 2f
         val cx = left + side / 2f
         val cy = top + side / 2f
+
+        // Halo profond derrière le visage.
         paint.style = Paint.Style.FILL
+        paint.shader = RadialGradient(
+            cx, cy, side * 0.52f,
+            intArrayOf(0x443B62FF, 0x22201965, 0x00080C16),
+            floatArrayOf(0f, 0.68f, 1f), Shader.TileMode.CLAMP
+        )
+        canvas.drawCircle(cx, cy, side * 0.52f, paint)
+        paint.shader = null
+
+        val blinkWave = max(
+            exp(-((time - 1.75f) * 13f).pow(2)),
+            exp(-((time - 5.15f) * 13f).pow(2))
+        )
+        val eyeScale = 1f - 0.88f * blinkWave
+        val mouthPulse = if (speaking) 1f + 0.34f * sin(time * 10f) else 1f
+
         dots.forEach { dot ->
-            val wave = sin(time * 1.3f + dot.phase) * if (active) 0.006f else 0.0025f
-            var y = dot.y
-            if (active && dot.zone == 6) y += sin(time * 8f) * 0.008f
-            val x = cx + (dot.x - 0.5f) * side + wave * side
-            val py = top + y * side
+            val drift = sin(time * 1.25f + dot.phase) * if (speaking) 0.007f else 0.0035f
+            var xNorm = dot.x + drift
+            var yNorm = dot.y
+
+            if (dot.zone in 2..6) {
+                val eyeCenter = if (dot.x < 0.5f) 0.402f else 0.598f
+                if (abs(dot.x - eyeCenter) < 0.064f && dot.y in 0.425f..0.49f) {
+                    yNorm = 0.465f + (dot.y - 0.465f) * eyeScale
+                }
+            }
+            if (dot.zone == 9) {
+                yNorm = 0.638f + (dot.y - 0.638f) * mouthPulse
+            }
+
+            val px = cx + (xNorm - 0.5f) * side
+            val py = top + yNorm * side
+            val shimmer = 0.5f + 0.5f * sin(time * 2.1f + dot.phase)
             val color = when (dot.zone) {
-                2, 3, 4 -> 0xFFFFD6F1.toInt()
-                5, 6 -> 0xFFFF72C6.toInt()
-                7 -> 0xFFFF9BCF.toInt()
-                0 -> 0xFF9A72FF.toInt()
-                else -> 0xFF45D9E8.toInt()
+                2, 3, 6 -> 0xFFFFD8F4.toInt()
+                4, 5 -> 0xFF55DFFF.toInt()
+                7 -> 0xFFB8E9FF.toInt()
+                8 -> 0xFFB88CFF.toInt()
+                9 -> 0xFFFF83D0.toInt()
+                10 -> 0xFFFFA9DA.toInt()
+                0 -> 0xFF9875FF.toInt()
+                else -> 0xFF55DDF2.toInt()
             }
             paint.color = color
-            val glow = if (active && dot.zone == 6) 255 else (150 + 70 * (0.5f + 0.5f * sin(time * 2f + dot.phase))).toInt()
-            paint.alpha = glow.coerceIn(90, 255)
-            val radius = dot.radius * if (active && dot.zone == 6) 1.55f else 1f
-            canvas.drawCircle(x, py, radius, paint)
+            paint.alpha = (135 + shimmer * 120f).toInt().coerceIn(100, 255)
+            val radius = dot.radius * if (speaking && dot.zone == 9) 1.35f else 1f
+            canvas.drawCircle(px, py, radius, paint)
+            if (dot.zone == 4 && shimmer > 0.78f) {
+                paint.alpha = 85
+                canvas.drawCircle(px, py, radius * 2.7f, paint)
+            }
         }
-        paint.color = 0x6645D9E8
+
+        // Deux anneaux fins donnent une profondeur holographique sans masquer le visage.
+        paint.color = 0x5545D9E8
+        paint.alpha = 105
         paint.style = Paint.Style.STROKE
-        paint.strokeWidth = 1.2f
-        canvas.drawOval(RectF(cx - side * 0.34f, top + side * 0.12f, cx + side * 0.34f, top + side * 0.91f), paint)
+        paint.strokeWidth = 1f
+        canvas.drawOval(
+            RectF(cx - side * 0.35f, top + side * 0.105f,
+                cx + side * 0.35f, top + side * 0.91f), paint
+        )
+        paint.color = 0x447F65FF
+        paint.strokeWidth = 0.7f
+        canvas.drawOval(
+            RectF(cx - side * 0.39f, top + side * 0.08f,
+                cx + side * 0.39f, top + side * 0.94f), paint
+        )
+        paint.style = Paint.Style.FILL
     }
 
-    override fun onDetachedFromWindow() { animator.cancel(); super.onDetachedFromWindow() }
+    override fun onDetachedFromWindow() {
+        animator.cancel()
+        super.onDetachedFromWindow()
+    }
 }
