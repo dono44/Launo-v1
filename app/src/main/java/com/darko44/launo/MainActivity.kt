@@ -80,10 +80,6 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private var pendingSmsBody: String = ""
     private var awaitingSmsBody = false
     private var awaitingSmsConfirmation = false
-    private var pendingWhatsAppContact: LaunoContact? = null
-    private var pendingWhatsAppBody = ""
-    private var awaitingWhatsAppBody = false
-    private var awaitingWhatsAppConfirmation = false
     private var pendingCallContact: LaunoContact? = null
     private var pendingContactChoices: List<LaunoContact> = emptyList()
     private var pendingChoiceAction: String = ""
@@ -439,7 +435,6 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     }
                     "call" -> showCallDialog()
                     "sms" -> showSmsComposer()
-                    "whatsapp" -> showWhatsAppDialog()
                     "contacts" -> {
                         try {
                             startActivityForResult(Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI), 4401)
@@ -494,17 +489,6 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 }
                 return
             }
-            awaitingWhatsAppBody -> {
-                if (lower in listOf("annule", "annuler", "non", "stop")) { clearPendingWhatsApp(); reply("Message WhatsApp annulé.") }
-                else { pendingWhatsAppBody = message; awaitingWhatsAppBody = false; awaitingWhatsAppConfirmation = true; val p = "Je vais préparer ce message WhatsApp pour " + (pendingWhatsAppContact?.name ?: "ce contact") + " : " + message + ". Dis oui pour ouvrir WhatsApp ou non pour annuler."; appendMessage("LAUNO", p); speakAsLauno(p, "launo_whatsapp_confirm") }
-                return
-            }
-            awaitingWhatsAppConfirmation -> {
-                if (lower in listOf("oui", "ouvre", "confirme", "vas-y", "vas y")) openPendingWhatsAppMessage()
-                else if (lower in listOf("non", "annule", "annuler", "stop")) { clearPendingWhatsApp(); reply("D'accord, j'annule.") }
-                else reply("Dis oui pour ouvrir WhatsApp ou non pour annuler.")
-                return
-            }
             awaitingSmsBody -> {
                 if (lower in listOf("annule", "annuler", "non", "stop")) {
                     clearPendingSms()
@@ -529,17 +513,6 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             }
             lower in listOf("supprime la conversation", "efface la conversation", "supprimer la conversation", "effacer la conversation", "vide la conversation", "efface tout", "supprime tout") -> {
                 confirmClearConversation()
-                return
-            }
-            (lower.startsWith("appelle ") || lower.startsWith("appeler ")) && (lower.contains(" sur whatsapp") || lower.contains(" avec whatsapp")) -> {
-                val contactName = message.replace(Regex("(?i)^(appelle|appeler)\\s*"), "").replace(Regex("(?i)\\s+(sur|avec)\\s+whatsapp\\s*$"), "").trim()
-                requestContactAction(contactName, "whatsapp_call")
-                return
-            }
-            lower.startsWith("envoie un whatsapp") || lower.startsWith("envoie un message whatsapp") || lower.startsWith("envoie un message sur whatsapp") -> {
-                val cleaned = message.replace(Regex("(?i)^envoie un (message )?(sur )?whatsapp à?\\s*"), "").trim()
-                val split = cleaned.split(Regex("\\s*[:;]\\s*"), limit = 2)
-                requestContactAction(split.firstOrNull().orEmpty().trim(), "whatsapp_message", split.getOrNull(1).orEmpty().trim())
                 return
             }
             lower.startsWith("appelle ") || lower.startsWith("apelle ") || lower.startsWith("appeler ") || lower.startsWith("téléphone ") || lower.startsWith("telephone ") -> {
@@ -736,13 +709,6 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun showWhatsAppDialog() {
-        AlertDialog.Builder(this).setTitle("WhatsApp avec LAUNO")
-            .setItems(arrayOf("Envoyer un message WhatsApp", "Ouvrir un appel WhatsApp")) { _, which ->
-                reply(if (which == 0) "Dis : envoie un WhatsApp à [contact] : [message]." else "Dis : appelle [contact] sur WhatsApp.")
-            }.setNegativeButton("Fermer", null).show()
-    }
-
     private fun showCallDialog(prefillNumber: String = "") {
         val numberInput = EditText(this).apply {
             hint = "Numéro de téléphone"
@@ -866,21 +832,6 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun continueContactAction(contact: LaunoContact, action: String, body: String) {
-        if (action == "whatsapp_call") { openWhatsAppCall(contact); return }
-        if (action == "whatsapp_message") {
-            pendingWhatsAppContact = contact
-            if (body.isNotBlank()) {
-                pendingWhatsAppBody = body
-                awaitingWhatsAppConfirmation = true
-                val prompt = "Je vais préparer un message WhatsApp pour " + contact.name + " : " + body + ". Dis oui pour ouvrir WhatsApp ou non pour annuler."
-                appendMessage("LAUNO", prompt); speakAsLauno(prompt, "launo_whatsapp_confirm")
-            } else {
-                awaitingWhatsAppBody = true
-                val prompt = "Quel message veux-tu envoyer sur WhatsApp à " + contact.name + " ?"
-                appendMessage("LAUNO", prompt); speakAsLauno(prompt, "launo_whatsapp_body")
-            }
-            return
-        }
         if (action == "call") {
             pendingCallContact = contact
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED) placeCall(contact)
@@ -900,32 +851,6 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 speakAsLauno(prompt, "launo_sms_body")
             }
         }
-    }
-
-    private fun openWhatsAppCall(contact: LaunoContact) {
-        try {
-            val digits = contact.number.filter { it.isDigit() }
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/" + digits)).setPackage("com.whatsapp"))
-            appendMessage("LAUNO", "J'ouvre la conversation WhatsApp avec " + contact.name + ". Appuie sur l'icône d'appel dans WhatsApp pour lancer l'appel.")
-        } catch (e: Exception) { appendMessage("LAUNO", "Impossible d'ouvrir WhatsApp. Vérifie que WhatsApp est installé et le numéro au format international.") }
-    }
-
-    private fun openPendingWhatsAppMessage() {
-        val contact = pendingWhatsAppContact
-        val body = pendingWhatsAppBody
-        if (contact == null || body.isBlank()) { clearPendingWhatsApp(); reply("Message WhatsApp incomplet. Annulation."); return }
-        try {
-            val digits = contact.number.filter { it.isDigit() }
-            val url = "https://wa.me/" + digits + "?text=" + URLEncoder.encode(body, "UTF-8")
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).setPackage("com.whatsapp"))
-            appendMessage("LAUNO", "Message préparé pour " + contact.name + ". Vérifie-le puis appuie sur Envoyer dans WhatsApp.")
-        } catch (e: Exception) { appendMessage("LAUNO", "Impossible d'ouvrir WhatsApp. Vérifie son installation et le numéro international.") }
-        clearPendingWhatsApp()
-    }
-
-    private fun clearPendingWhatsApp() {
-        pendingWhatsAppContact = null; pendingWhatsAppBody = ""
-        awaitingWhatsAppBody = false; awaitingWhatsAppConfirmation = false
     }
 
     private fun placeCall(contact: LaunoContact) {
