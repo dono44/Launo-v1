@@ -25,12 +25,27 @@ android {
         }
     }
 
+    signingConfigs {
+        create("launoStable") {
+            val keystorePath = System.getenv("LAUNO_KEYSTORE_PATH")
+            val storePasswordValue = System.getenv("LAUNO_STORE_PASSWORD")
+            val keyAliasValue = System.getenv("LAUNO_KEY_ALIAS")
+            val keyPasswordValue = System.getenv("LAUNO_KEY_PASSWORD")
+            if (!keystorePath.isNullOrBlank() && !storePasswordValue.isNullOrBlank() && !keyAliasValue.isNullOrBlank() && !keyPasswordValue.isNullOrBlank()) {
+                storeFile = file(keystorePath)
+                storePassword = storePasswordValue
+                keyAlias = keyAliasValue
+                keyPassword = keyPasswordValue
+            }
+        }
+    }
     buildTypes {
         debug {
             versionNameSuffix = "-debug"
         }
         release {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("launoStable")
         }
     }
 
