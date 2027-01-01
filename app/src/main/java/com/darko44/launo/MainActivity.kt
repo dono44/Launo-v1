@@ -193,7 +193,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         ContextCompat.registerReceiver(
             this, qwenDownloadReceiver,
             IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE),
-            ContextCompat.RECEIVER_NOT_EXPORTED
+            ContextCompat.RECEIVER_EXPORTED
         )
         downloadReceiverRegistered = true
         createLaunoNotificationChannel()
@@ -246,10 +246,23 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
      */
 
     private fun startLaunoVoiceDownloadIfNeeded() {
-        if (LaunoNeuralVoice.loadInstalled(this)) {
-            appendMessage("LAUNO", "Ma voix neuronale française est prête. Je peux parler hors ligne avec ma propre voix.")
-            return
-        }
+        // Le chargement du modèle ONNX peut prendre plusieurs secondes : ne jamais bloquer l'écran.
+        Thread {
+            val installed = LaunoNeuralVoice.loadInstalled(this)
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (installed) {
+                    appendMessage("LAUNO", "Ma voix neuronale française est chargée et prête.")
+                } else {
+                    val reason = LaunoNeuralVoice.lastError()
+                    if (reason.isNotBlank()) appendMessage("LAUNO", "Diagnostic voix locale : $reason")
+                    enqueueLaunoVoiceDownload()
+                }
+            }
+        }.start()
+    }
+
+    private fun enqueueLaunoVoiceDownload() {
         val manager = getSystemService(DOWNLOAD_SERVICE) as DownloadManager
         val oldId = prefs.getLong(KEY_LAUNO_VOICE_DOWNLOAD_ID, -1L)
         if (oldId >= 0L) {
@@ -287,8 +300,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 if (!archive.isFile || archive.length() < 10_000_000L) throw IllegalStateException("archive vocale absente ou incomplète")
                 val ready = LaunoNeuralVoice.installFromArchive(this, archive)
                 runOnUiThread {
-                    if (ready) appendMessage("LAUNO", "Ma voix personnelle est installée et prête. Je parlerai désormais hors ligne avec ma voix neuronale française.")
-                    else appendMessage("LAUNO", "Le moteur de ma voix n'a pas réussi à charger le modèle. Je vais conserver la voix Android provisoirement.")
+                    if (ready) appendMessage("LAUNO", "Ma voix neuronale française est installée et prête.")
+                    else appendMessage("LAUNO", "Le moteur vocal n'a pas chargé le modèle : " + LaunoNeuralVoice.lastError() + ". La voix Android reste utilisée en attendant.")
                 }
             } catch (e: Exception) {
                 runOnUiThread { appendMessage("LAUNO", "Installation de ma voix impossible : " + (e.message ?: "erreur inconnue")) }
