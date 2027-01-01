@@ -397,7 +397,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
         face = ParticleFaceView(this).apply {
             contentDescription = "Visage animé de LAUNO"
-            layoutParams = LinearLayout.LayoutParams(-1, dp(158)).apply { topMargin = dp(2) }
+            layoutParams = LinearLayout.LayoutParams(-1, dp(224)).apply { topMargin = dp(4) }
         }
         root.addView(face)
 
