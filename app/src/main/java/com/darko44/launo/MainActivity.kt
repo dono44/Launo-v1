@@ -1027,7 +1027,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 override fun onBufferReceived(buffer: ByteArray?) {}
                 override fun onEndOfSpeech() {
                     listeningActive = false
-                    runOnUiThread { if (!isFinishing) micButton.text = "🎙" }
+                    runOnUiThread { if (!isFinishing) { micButton.text = "🎙"; updateWebVoiceState(false, "Traitement vocal…") } }
                 }
                 override fun onError(error: Int) {
                     listeningActive = false
