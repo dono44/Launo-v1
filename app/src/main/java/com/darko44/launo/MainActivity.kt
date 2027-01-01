@@ -36,9 +36,6 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
-import android.webkit.WebView
-import android.webkit.WebViewClient
-import android.webkit.JavascriptInterface
 import android.app.AlertDialog
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
@@ -58,7 +55,6 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private lateinit var scroll: ScrollView
     private lateinit var downloadLabel: TextView
     private lateinit var downloadProgress: ProgressBar
-    private lateinit var launoWebView: WebView
     private val uiHandler = Handler(Looper.getMainLooper())
     private var lastDownloadedBytes = 0L
     private var lastProgressTime = 0L
@@ -342,91 +338,206 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun buildInterface() {
-        window.statusBarColor = android.graphics.Color.rgb(2, 8, 23)
-        window.navigationBarColor = android.graphics.Color.rgb(2, 8, 23)
+        val density = resources.displayMetrics.density
+        fun dp(value: Int): Int = (value * density).toInt()
+        val bg = 0xFF020817.toInt()
+        val cyan = 0xFF12DFFF.toInt()
+        val purple = 0xFFA64CFF.toInt()
+        val white = android.graphics.Color.WHITE
+
+        fun rounded(color: Int, radius: Float = 20f, stroke: Int = 0) =
+            android.graphics.drawable.GradientDrawable().apply {
+                setColor(color)
+                cornerRadius = radius * density
+                if (stroke != 0) setStroke(dp(1), stroke)
+            }
+
+        fun menuButton(symbol: String, caption: String, onClick: () -> Unit): LinearLayout =
+            LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                setPadding(dp(7), dp(5), dp(5), dp(5))
+                background = rounded(0xD9081025.toInt(), 22f, 0xFF2479D9.toInt())
+                isClickable = true
+                isFocusable = true
+                contentDescription = caption
+                addView(TextView(this@MainActivity).apply {
+                    text = symbol
+                    textSize = 23f
+                    gravity = android.view.Gravity.CENTER
+                    setTextColor(cyan)
+                    setShadowLayer(dp(7).toFloat(), 0f, 0f, cyan)
+                }, LinearLayout.LayoutParams(dp(34), -1))
+                addView(TextView(this@MainActivity).apply {
+                    text = caption
+                    textSize = 11f
+                    maxLines = 2
+                    setTextColor(white)
+                    setPadding(dp(3), 0, 0, 0)
+                }, LinearLayout.LayoutParams(0, -2, 1f))
+                setOnClickListener { onClick() }
+            }
+
+        window.statusBarColor = bg
+        window.navigationBarColor = bg
         window.decorView.systemUiVisibility = 0
 
-        // Les fonctions natives restent côté Android ; le rendu complet est en HTML/CSS/JS.
-        val root = android.widget.FrameLayout(this)
-        launoWebView = WebView(this).apply {
-            setBackgroundColor(android.graphics.Color.rgb(2, 8, 23))
-            settings.javaScriptEnabled = true
-            settings.domStorageEnabled = true
-            settings.allowFileAccess = true
-            settings.allowContentAccess = false
-            settings.javaScriptCanOpenWindowsAutomatically = false
-            webViewClient = WebViewClient()
-            addJavascriptInterface(LaunoWebBridge(), "LaunoNative")
-        }
-        root.addView(launoWebView, android.widget.FrameLayout.LayoutParams(-1, -1))
-
-        // Vues techniques invisibles conservées pour l'historique et le suivi du modèle.
-        val hidden = LinearLayout(this).apply {
+        val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            visibility = android.view.View.GONE
+            setPadding(dp(8), dp(5), dp(8), dp(5))
+            setBackgroundColor(bg)
+            fitsSystemWindows = true
         }
-        conversation = TextView(this)
-        scroll = ScrollView(this).apply { addView(conversation) }
-        input = EditText(this)
-        micButton = Button(this).apply { text = "🎙" }
-        face = ParticleFaceView(this)
-        downloadLabel = TextView(this)
-        downloadProgress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
-        hidden.addView(scroll, LinearLayout.LayoutParams(1, 1))
-        hidden.addView(input, LinearLayout.LayoutParams(1, 1))
-        hidden.addView(micButton, LinearLayout.LayoutParams(1, 1))
-        hidden.addView(face, LinearLayout.LayoutParams(1, 1))
-        hidden.addView(downloadLabel, LinearLayout.LayoutParams(1, 1))
-        hidden.addView(downloadProgress, LinearLayout.LayoutParams(1, 1))
-        root.addView(hidden, android.widget.FrameLayout.LayoutParams(1, 1))
-        setContentView(root)
-        launoWebView.loadUrl("file:///android_asset/index.html")
-    }
 
-    private inner class LaunoWebBridge {
-        @JavascriptInterface
-        fun action(name: String) {
-            runOnUiThread {
-                when (name) {
-                    "mic" -> {
-                        if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-                            permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                        } else {
-                            listeningActive = false
-                            restartingListening = false
-                            speechRecognizer?.cancel()
-                            startListening()
-                        }
-                    }
-                    "call" -> showCallDialog()
-                    "sms" -> showSmsComposer()
-                    "contacts" -> {
-                        try {
-                            startActivityForResult(Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI), 4401)
-                        } catch (_: Exception) {
-                            appendMessage("LAUNO", "Ouverture des contacts impossible.")
-                        }
-                    }
-                    "clear" -> confirmClearConversation()
-                    "settings" -> showPcServerSettings()
-                    "about" -> AlertDialog.Builder(this@MainActivity)
-                        .setTitle("LAUNO v1.9.8")
-                        .setMessage("Ton assistante personnelle. IA locale, commandes vocales, appels, SMS et recherches Internet.")
-                        .setPositiveButton("Fermer", null).show()
+        // En-tête : logo entier à gauche, horloge à droite.
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(dp(10), 0, dp(10), 0)
+        }
+        val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val logo = TextView(this).apply {
+            text = "LAUNO"
+            textSize = 32f
+            letterSpacing = 0.06f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(0xFF65E8FF.toInt())
+            setShadowLayer(dp(12).toFloat(), 0f, 0f, 0xFF087BFF.toInt())
+        }
+        val version = TextView(this).apply {
+            text = "v1.9.9"
+            textSize = 11f
+            gravity = android.view.Gravity.CENTER
+            setTextColor(0xFFD8E6FF.toInt())
+        }
+        brand.addView(logo)
+        brand.addView(version)
+        val clockBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = android.view.Gravity.END or android.view.Gravity.CENTER_VERTICAL
+        }
+        val clock = TextView(this).apply {
+            textSize = 30f
+            setTextColor(white)
+            gravity = android.view.Gravity.END
+        }
+        val date = TextView(this).apply {
+            textSize = 11f
+            setTextColor(0xFFD8E6FF.toInt())
+            gravity = android.view.Gravity.END
+        }
+        clockBox.addView(clock)
+        clockBox.addView(date)
+        fun refreshClock() {
+            val now = java.util.Date()
+            clock.text = java.text.SimpleDateFormat("HH:mm", Locale.FRANCE).format(now)
+            date.text = java.text.SimpleDateFormat("EEE. d MMM yyyy", Locale.FRANCE).format(now)
+        }
+        refreshClock()
+        val clockTick = object : Runnable {
+            override fun run() {
+                if (isFinishing || isDestroyed) return
+                refreshClock()
+                uiHandler.postDelayed(this, 30_000L)
+            }
+        }
+        uiHandler.postDelayed(clockTick, 30_000L)
+        header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
+        header.addView(clockBox, LinearLayout.LayoutParams(-2, -2))
+        root.addView(header, LinearLayout.LayoutParams(-1, dp(76)))
+
+        // Zone centrale : visage Kotlin en plein cadre, menu superposé à gauche.
+        val stage = android.widget.FrameLayout(this)
+        face = ParticleFaceView(this).apply {
+            contentDescription = "Visage holographique animé de LAUNO"
+            setBackgroundColor(android.graphics.Color.TRANSPARENT)
+        }
+        stage.addView(face, android.widget.FrameLayout.LayoutParams(-1, -1))
+        val menu = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(0, dp(4), dp(4), dp(4))
+            background = rounded(0x4D020817, 18f)
+        }
+        val menuItems = listOf(
+            menuButton("☎", "Appeler un contact") { showCallDialog() },
+            menuButton("▣", "Envoyer un SMS") { showSmsComposer() },
+            menuButton("♟", "Mes contacts") {
+                try {
+                    startActivityForResult(Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI), 4401)
+                } catch (_: Exception) {
+                    appendMessage("LAUNO", "Ouverture des contacts impossible.")
+                }
+            },
+            menuButton("▤", "Supprimer la conversation") { confirmClearConversation() },
+            menuButton("⚙", "Paramètres") { showPcServerSettings() },
+            menuButton("ⓘ", "À propos") {
+                AlertDialog.Builder(this).setTitle("LAUNO v1.9.9")
+                    .setMessage("Ton assistante personnelle. IA locale, commandes vocales, appels, SMS et recherches Internet.")
+                    .setPositiveButton("Fermer", null).show()
+            }
+        )
+        menuItems.forEachIndexed { index, item ->
+            menu.addView(item, LinearLayout.LayoutParams(-1, dp(54)).apply {
+                if (index > 0) topMargin = dp(8)
+            })
+        }
+        stage.addView(menu, android.widget.FrameLayout.LayoutParams(dp(142), -2,
+            android.view.Gravity.START or android.view.Gravity.CENTER_VERTICAL).apply {
+            leftMargin = dp(2)
+        })
+        root.addView(stage, LinearLayout.LayoutParams(-1, 0, 1f))
+
+        // Microphone et phrase d'écoute en bas, dans le style néon de la maquette.
+        val voiceArea = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = android.view.Gravity.CENTER
+            setPadding(dp(5), dp(4), dp(5), dp(5))
+        }
+        val micRing = android.widget.FrameLayout(this).apply {
+            background = rounded(0xFF101A55.toInt(), 100f, purple)
+            elevation = dp(9).toFloat()
+        }
+        micButton = Button(this).apply {
+            text = "🎙"
+            textSize = 36f
+            isAllCaps = false
+            setTextColor(0xFFE4FCFF.toInt())
+            background = rounded(0xFF102A78.toInt(), 100f, cyan)
+            stateListAnimator = null
+            setOnClickListener {
+                if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                    permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                } else {
+                    listeningActive = false
+                    restartingListening = false
+                    speechRecognizer?.cancel()
+                    startListening()
                 }
             }
         }
-    }
-
-    private fun updateWebVoiceState(listening: Boolean, message: String = "") {
-        if (!::launoWebView.isInitialized || isFinishing || isDestroyed) return
-        val safe = org.json.JSONObject.quote(message)
-        launoWebView.post {
-            launoWebView.evaluateJavascript(
-                "if(window.LaunoUI){window.LaunoUI.listening($listening);window.LaunoUI.status($safe);}",
-                null
-            )
+        micRing.addView(micButton, android.widget.FrameLayout.LayoutParams(-1, -1))
+        voiceArea.addView(micRing, LinearLayout.LayoutParams(dp(92), dp(92)))
+        val voiceHint = TextView(this).apply {
+            text = "Je t’écoute… dis « Launo »…"
+            textSize = 16f
+            gravity = android.view.Gravity.CENTER
+            setTextColor(white)
+            background = rounded(0xD9081025.toInt(), 30f, 0xFF126DFF.toInt())
+            setPadding(dp(16), dp(12), dp(16), dp(12))
         }
+        voiceArea.addView(voiceHint, LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = dp(13)
+        })
+        root.addView(voiceArea, LinearLayout.LayoutParams(-1, dp(154)))
+
+        // Ces vues restent disponibles pour le moteur conversationnel et le suivi du modèle.
+        conversation = TextView(this)
+        scroll = ScrollView(this)
+        input = EditText(this)
+        downloadLabel = TextView(this)
+        downloadProgress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
+        setContentView(root)
     }
 
     private fun handleMessage(raw: String) {
