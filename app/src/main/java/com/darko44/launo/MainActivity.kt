@@ -528,6 +528,28 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         appendMessage("Toi", message)
         val lower = message.lowercase(Locale.FRENCH)
         when {
+            awaitingSmsBody -> {
+                if (lower in listOf("annule", "annuler", "non", "stop")) {
+                    clearPendingSms()
+                    reply("D'accord, le SMS est annulé.")
+                } else {
+                    pendingSmsBody = message
+                    awaitingSmsBody = false
+                    awaitingSmsConfirmation = true
+                    val prompt = "Je vais envoyer à " + (pendingSmsContact?.name ?: "ce contact") + " : " + pendingSmsBody + ". Dis oui pour envoyer ou non pour annuler."
+                    appendMessage("LAUNO", prompt)
+                    speakAsLauno(prompt, "launo_sms_confirm")
+                }
+                return
+            }
+            awaitingSmsConfirmation -> {
+                if (lower in listOf("oui", "oui envoie", "envoie", "confirme", "vas-y", "vas y")) sendPendingSms()
+                else if (lower in listOf("non", "annule", "annuler", "stop")) {
+                    clearPendingSms()
+                    reply("D'accord, je n'envoie pas le SMS.")
+                } else reply("Dis oui pour envoyer le SMS ou non pour annuler.")
+                return
+            }
             lower in listOf("supprime la conversation", "efface la conversation", "supprimer la conversation", "effacer la conversation", "vide la conversation", "efface tout", "supprime tout") -> {
                 confirmClearConversation()
                 return
