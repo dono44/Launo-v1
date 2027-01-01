@@ -34,7 +34,7 @@ bool load_model(const std::string & path, std::string & error) {
 
     llama_context_params context_params = llama_context_default_params();
     context_params.n_ctx = 2048;
-    context_params.n_batch = 2048;
+    context_params.n_batch = 512;
     context_params.n_ubatch = 128;
     const unsigned int cores = std::max(2u, std::thread::hardware_concurrency());
     context_params.n_threads = static_cast<int32_t>(std::min(4u, cores));
@@ -47,9 +47,9 @@ bool load_model(const std::string & path, std::string & error) {
     }
     auto sampler_params = llama_sampler_chain_default_params();
     g_sampler = llama_sampler_chain_init(sampler_params);
-    llama_sampler_chain_add(g_sampler, llama_sampler_init_top_k(40));
-    llama_sampler_chain_add(g_sampler, llama_sampler_init_top_p(0.90f, 1));
-    llama_sampler_chain_add(g_sampler, llama_sampler_init_temp(0.70f));
+    llama_sampler_chain_add(g_sampler, llama_sampler_init_top_k(32));
+    llama_sampler_chain_add(g_sampler, llama_sampler_init_top_p(0.88f, 1));
+    llama_sampler_chain_add(g_sampler, llama_sampler_init_temp(0.55f));
     llama_sampler_chain_add(g_sampler, llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
     g_model_path = path;
     return true;
@@ -93,12 +93,12 @@ Java_com_darko44_launo_ai_LaunoLlamaRuntime_nativeGenerate(
     if (!load_model(path, error)) return env->NewStringUTF(error.c_str());
 
     const std::string prompt =
-        "<|im_start|>system\nTu es LAUNO, une assistante vocale personnelle utile, chaleureuse et concise. Tu réponds toujours en français naturel. Tu donnes des réponses pratiques, structurées et honnêtes. Tu n'inventes jamais une action, une recherche ou un accès au téléphone. Si tu ne sais pas, tu le dis. Le téléphone est ton moteur principal ; un PC peut être utilisé en option par l'application.\n<|im_end|>\n"
+        "<|im_start|>system\nTu es LAUNO, une assistante vocale personnelle utile, chaleureuse et concise. Réponds en français naturel, directement et sans longue introduction. Donne des réponses pratiques et honnêtes. N'invente jamais une action, une recherche ou un accès au téléphone.\n<|im_end|>\n"
         "<|im_start|>user\n" + user + "\n<|im_end|>\n<|im_start|>assistant\n";
     const llama_vocab * vocab = llama_model_get_vocab(g_model);
     std::vector<llama_token> prompt_tokens;
     if (!tokenize(vocab, prompt, prompt_tokens)) return env->NewStringUTF("Erreur lors de la tokenisation du message.");
-    if (prompt_tokens.size() + 256 >= llama_n_ctx(g_context)) {
+    if (prompt_tokens.size() + 160 >= llama_n_ctx(g_context)) {
         return env->NewStringUTF("Le message est trop long pour le contexte local configuré.");
     }
 
@@ -108,7 +108,7 @@ Java_com_darko44_launo_ai_LaunoLlamaRuntime_nativeGenerate(
     if (llama_decode(g_context, batch) != 0) return env->NewStringUTF("Échec du traitement du prompt par llama.cpp.");
 
     std::string answer;
-    for (int i = 0; i < 192; ++i) {
+    for (int i = 0; i < 128; ++i) {
         const llama_token token = llama_sampler_sample(g_sampler, g_context, -1);
         if (llama_vocab_is_eog(vocab, token)) break;
         answer += token_piece(vocab, token);
