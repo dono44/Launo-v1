@@ -12,8 +12,8 @@ android {
         applicationId = "com.darko44.launo"
         minSdk = 26
         targetSdk = 35
-        versionCode = 62
-        versionName = "1.12.0"
+        versionCode = 63
+        versionName = "1.12.1"
         externalNativeBuild {
             cmake {
                 // llama.cpp doit être optimisé même dans l'APK debug.
