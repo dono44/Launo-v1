@@ -75,6 +75,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private var listeningActive = false
     private var restartingListening = false
     private var acceptNextSpeech = false
+    private var speechStartToken = 0
     private val webExecutor = Executors.newSingleThreadExecutor()
     private val prefs by lazy { getSharedPreferences("launo_chat", MODE_PRIVATE) }
     private var downloadReceiverRegistered = false
@@ -1486,6 +1487,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         speechRecognizer?.also { recognizer ->
             recognizer.setRecognitionListener(object : android.speech.RecognitionListener {
                 override fun onReadyForSpeech(params: Bundle?) {
+                    speechStartToken++
                     listeningActive = true
                     restartingListening = false
                     runOnUiThread {
@@ -1556,8 +1558,21 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false)
             }
             try {
+                val startToken = ++speechStartToken
+                updateWebVoiceState(false, "Connexion au service vocal Android…")
                 recognizer.startListening(intent)
+                window.decorView.postDelayed({
+                    if (startToken == speechStartToken && !listeningActive && !isFinishing && !isDestroyed) {
+                        listeningActive = false
+                        restartingListening = false
+                        try { recognizer.cancel(); recognizer.destroy() } catch (_: Exception) {}
+                        speechRecognizer = null
+                        updateWebVoiceState(false, "Le service vocal Android ne répond pas. Vérifie Google/Reconnaissance vocale dans les paramètres.")
+                        appendMessage("LAUNO", "Le service vocal Android met trop de temps à démarrer. Vérifie que la reconnaissance vocale Google est installée et activée, puis réessaie.")
+                    }
+                }, 8000L)
             } catch (e: Exception) {
+                speechStartToken++
                 listeningActive = false
                 restartingListening = false
                 val reason = e.message ?: "service vocal indisponible"
