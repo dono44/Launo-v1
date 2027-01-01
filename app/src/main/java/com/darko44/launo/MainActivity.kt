@@ -120,6 +120,24 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             else appendMessage("LAUNO", "L'accès aux contacts a été refusé. Autorise-le dans les paramètres Android pour utiliser les noms de tes contacts.")
         }
 
+
+    private var pendingSmsReadAloud = false
+    private val readSmsPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted) {
+                if (pendingSmsReadAloud) readLatestSmsAloud() else showSmsConversations()
+            } else appendMessage("LAUNO", "L'accès aux SMS a été refusé.")
+            pendingSmsReadAloud = false
+        }
+
+    private fun requestSmsRead(aloud: Boolean) {
+        pendingSmsReadAloud = aloud
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_SMS) == PackageManager.PERMISSION_GRANTED) {
+            if (aloud) readLatestSmsAloud() else showSmsConversations()
+            pendingSmsReadAloud = false
+        } else readSmsPermissionLauncher.launch(Manifest.permission.READ_SMS)
+    }
+
     private val musicPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             if (granted) openMusicLibrary() else appendMessage("LAUNO", "L'accès aux fichiers audio a été refusé.")
@@ -530,6 +548,16 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 else requestContactAction(contactName, "sms", body)
                 return
             }
+
+            lower.contains("lis mes sms") || lower.contains("lis mes messages") || lower.contains("dernier sms") -> {
+                requestSmsRead(true)
+                return
+            }
+            lower.contains("conversations sms") || lower.contains("mes conversations") || lower == "mes sms" || lower == "mes messages" -> {
+                requestSmsRead(false)
+                return
+            }
+
             lower.contains("agenda") || lower.contains("mes rendez-vous") || lower.contains("mes rendez vous") -> {
                 requestCalendarAccess()
                 return
@@ -734,6 +762,76 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             }
             .setNegativeButton("Annuler", null)
             .show()
+    }
+
+
+    private data class InboxSms(val address: String, val sender: String, val body: String, val date: Long)
+
+    private fun resolveSmsSender(number: String): String {
+        if (number.isBlank()) return "Expéditeur inconnu"
+        return try {
+            val uri = Uri.withAppendedPath(ContactsContract.PhoneLookup.CONTENT_FILTER_URI, Uri.encode(number))
+            contentResolver.query(uri, arrayOf(ContactsContract.PhoneLookup.DISPLAY_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst()) c.getString(0)?.takeIf { it.isNotBlank() } ?: number else number
+            } ?: number
+        } catch (_: Exception) { number }
+    }
+
+    private fun loadRecentSms(limit: Int = 40): List<InboxSms> {
+        val items = mutableListOf<InboxSms>()
+        contentResolver.query(Uri.parse("content://sms/inbox"), arrayOf("address", "body", "date"), null, null, "date DESC")?.use { c ->
+            val a = c.getColumnIndex("address")
+            val b = c.getColumnIndex("body")
+            val d = c.getColumnIndex("date")
+            while (c.moveToNext() && items.size < limit) {
+                val number = if (a >= 0) c.getString(a).orEmpty() else ""
+                val body = if (b >= 0) c.getString(b).orEmpty() else ""
+                val date = if (d >= 0) c.getLong(d) else 0L
+                items.add(InboxSms(number, resolveSmsSender(number), body, date))
+            }
+        }
+        return items
+    }
+
+    private fun showSmsConversations() {
+        try {
+            val messages = loadRecentSms()
+            if (messages.isEmpty()) { reply("Tu n'as aucun SMS reçu."); return }
+            val conversations = messages.distinctBy { it.address }
+            val labels = conversations.map { sms ->
+                val date = java.text.SimpleDateFormat("dd/MM à HH:mm", Locale.FRANCE).format(java.util.Date(sms.date))
+                "${sms.sender} — $date\n${sms.body.take(120)}"
+            }
+            AlertDialog.Builder(this).setTitle("Conversations SMS").setItems(labels.toTypedArray()) { _, index ->
+                val selected = conversations[index]
+                val detail = messages.filter { it.address == selected.address }.reversed().joinToString("\n\n") { sms ->
+                    val date = java.text.SimpleDateFormat("dd/MM à HH:mm", Locale.FRANCE).format(java.util.Date(sms.date))
+                    "$date — ${sms.sender}:\n${sms.body}"
+                }
+                AlertDialog.Builder(this).setTitle("SMS • ${selected.sender}").setMessage(detail)
+                    .setPositiveButton("Lire à voix haute") { _, _ ->
+                        appendMessage("LAUNO", detail)
+                        speakAsLauno(detail, "launo_sms_thread")
+                    }
+                    .setNegativeButton("Fermer", null).show()
+            }.setNegativeButton("Fermer", null).show()
+            appendMessage("LAUNO", "${conversations.size} conversation(s) SMS trouvée(s).")
+        } catch (e: Exception) {
+            appendMessage("LAUNO", "Lecture des SMS impossible : ${e.message ?: "erreur inconnue"}.")
+        }
+    }
+
+    private fun readLatestSmsAloud() {
+        try {
+            val sms = loadRecentSms(1).firstOrNull()
+            if (sms == null) { reply("Tu n'as aucun SMS reçu."); return }
+            val date = java.text.SimpleDateFormat("EEEE d MMMM à HH:mm", Locale.FRANCE).format(java.util.Date(sms.date))
+            val spoken = "Dernier SMS reçu de ${sms.sender}, le $date. ${sms.body}"
+            appendMessage("LAUNO", spoken)
+            speakAsLauno(spoken, "launo_latest_sms")
+        } catch (e: Exception) {
+            appendMessage("LAUNO", "Impossible de lire le dernier SMS : ${e.message ?: "erreur inconnue"}.")
+        }
     }
 
     private fun showSmsComposer(prefillNumber: String = "", initialBody: String = "") {
