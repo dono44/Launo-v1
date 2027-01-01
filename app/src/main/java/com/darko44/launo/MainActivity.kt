@@ -24,6 +24,7 @@ import android.app.TimePickerDialog
 import android.content.ContentValues
 import android.provider.Settings
 import android.app.NotificationManager
+import android.app.role.RoleManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -174,6 +175,34 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         } else {
             requestMicrophoneAtStartup()
+        }
+        uiHandler.postDelayed({ requestAssistantRoleIfNeeded() }, 2500L)
+    }
+
+    private fun requestAssistantRoleIfNeeded() {
+        if (prefs.getBoolean("assistant_role_prompted", false)) return
+        prefs.edit().putBoolean("assistant_role_prompted", true).apply()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val roleManager = getSystemService(RoleManager::class.java)
+            if (roleManager != null && roleManager.isRoleAvailable(RoleManager.ROLE_ASSISTANT) &&
+                !roleManager.isRoleHeld(RoleManager.ROLE_ASSISTANT)) {
+                try {
+                    startActivityForResult(roleManager.createRequestRoleIntent(RoleManager.ROLE_ASSISTANT), 4402)
+                    appendMessage("LAUNO", "Choisis LAUNO comme assistante par défaut dans la fenêtre Android pour remplacer Gemini.")
+                } catch (e: Exception) {
+                    appendMessage("LAUNO", "Ouvre les paramètres Android pour choisir LAUNO comme application d'assistance.")
+                }
+            } else if (roleManager?.isRoleHeld(RoleManager.ROLE_ASSISTANT) == true) {
+                appendMessage("LAUNO", "Je suis déjà ton assistante Android par défaut.")
+            } else {
+                appendMessage("LAUNO", "Ce téléphone ne propose pas le rôle d'assistante Android standard.")
+            }
+        } else {
+            try {
+                startActivity(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS))
+            } catch (_: Exception) {
+                appendMessage("LAUNO", "Choisis LAUNO dans les paramètres d'assistance Android si cette option est disponible.")
+            }
         }
     }
 
