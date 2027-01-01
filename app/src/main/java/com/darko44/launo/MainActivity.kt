@@ -1488,39 +1488,31 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             return
         }
         if (speechRecognizer == null) {
-            val services = try {
-                packageManager.queryIntentServices(
-                    Intent(RecognitionService.SERVICE_INTERFACE),
-                    PackageManager.GET_META_DATA
-                )
-            } catch (_: Exception) { emptyList() }
-            val googleService = services.firstOrNull {
-                it.serviceInfo?.packageName == "com.google.android.googlequicksearchbox"
-            }?.serviceInfo
-            val selectedService = googleService ?: services.firstOrNull {
-                it.serviceInfo != null && it.serviceInfo.exported
-            }?.serviceInfo
-            if (selectedService == null) {
-                updateWebVoiceState(false, "Aucun moteur de reconnaissance vocale installé.")
-                appendMessage("LAUNO", "Je ne trouve aucun moteur de reconnaissance vocale sur ce téléphone. Installe ou active l'application Google, puis réessaie.")
-                try {
-                    AlertDialog.Builder(this)
-                        .setTitle("Moteur vocal manquant")
-                        .setMessage("Android ne fournit aucun service de reconnaissance vocale. Installe ou active l'application Google, puis vérifie Paramètres > Langues et saisie > Saisie vocale.")
-                        .setPositiveButton("Paramètres") { _, _ ->
-                            try { startActivity(Intent("com.android.settings.VOICE_INPUT_SETTINGS")) }
-                            catch (_: Exception) { try { startActivity(Intent(Settings.ACTION_SETTINGS)) } catch (_: Exception) {} }
-                        }
-                        .setNegativeButton("Fermer", null).show()
-                } catch (_: Exception) {}
-                return
-            }
             speechRecognizer = try {
-                SpeechRecognizer.createSpeechRecognizer(
-                    this, ComponentName(selectedService.packageName, selectedService.name)
-                )
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                    SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) {
+                    SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
+                } else {
+                    val services = packageManager.queryIntentServices(
+                        Intent(RecognitionService.SERVICE_INTERFACE),
+                        PackageManager.GET_META_DATA
+                    )
+                    val selectedService = services.firstOrNull {
+                        it.serviceInfo?.packageName == "com.google.android.googlequicksearchbox"
+                    }?.serviceInfo ?: services.firstOrNull {
+                        it.serviceInfo != null && it.serviceInfo.exported
+                    }?.serviceInfo
+                    if (selectedService == null) {
+                        updateWebVoiceState(false, "Aucun moteur vocal Android disponible.")
+                        appendMessage("LAUNO", "Aucun moteur de reconnaissance vocale n'est installé. Active la reconnaissance vocale Google dans les paramètres Android.")
+                        return
+                    }
+                    SpeechRecognizer.createSpeechRecognizer(
+                        this, ComponentName(selectedService.packageName, selectedService.name)
+                    )
+                }
             } catch (e: Exception) {
-                appendMessage("LAUNO", "Impossible d'ouvrir le moteur vocal : " + (e.message ?: "erreur inconnue"))
+                appendMessage("LAUNO", "Impossible d'initialiser la reconnaissance vocale : " + (e.message ?: "erreur inconnue"))
                 null
             }
             if (speechRecognizer == null) return
@@ -1567,12 +1559,12 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                         }
                     }
                     if (!isFinishing && !isDestroyed && error != SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS &&
-                        error != SpeechRecognizer.ERROR_CLIENT && error != SpeechRecognizer.ERROR_RECOGNIZER_BUSY) {
+                        error != SpeechRecognizer.ERROR_RECOGNIZER_BUSY) {
                         restartingListening = true
                         window.decorView.postDelayed({
                             restartingListening = false
                             if (!isFinishing && !isDestroyed) startListening()
-                        }, 1800L)
+                        }, if (error == SpeechRecognizer.ERROR_CLIENT) 2500L else 1200L)
                     }
                 }
                 override fun onResults(results: Bundle?) {
@@ -1591,7 +1583,16 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                         startListening()
                     }
                 }
-                override fun onPartialResults(partialResults: Bundle?) {}
+                override fun onPartialResults(partialResults: Bundle?) {
+                    val heard = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+                    if (!heard.isNullOrBlank()) {
+                        runOnUiThread {
+                            if (!isFinishing && !isDestroyed) {
+                                updateWebVoiceState(true, "J'entends : " + heard.take(90))
+                            }
+                        }
+                    }
+                }
                 override fun onEvent(eventType: Int, params: Bundle?) {}
             })
             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
