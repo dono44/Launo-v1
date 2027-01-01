@@ -506,7 +506,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         val call = iconButton("☎", "Préparer un appel") { showCallDialog() }
         val pc = iconButton("⌘", "Connexion au PC GPU facultatif") { showPcServerSettings() }
         val help = iconButton("?", "Aide LAUNO") { reply("Je peux discuter, écouter, consulter ton agenda, préparer un SMS ou ouvrir le téléphone pour appeler. Pour ta sécurité, Android te laisse confirmer l'envoi ou l'appel dans son application. Les autorisations sont demandées uniquement quand une fonction en a besoin.") }
-        listOf(agenda, sms, call, pc, help).forEachIndexed { index, button ->
+        val clear = iconButton("🗑", "Supprimer la conversation") { confirmClearConversation() }
+        listOf(agenda, sms, call, pc, help, clear).forEachIndexed { index, button ->
             quickActions.addView(button, LinearLayout.LayoutParams(0, dp(42), 1f).apply {
                 if (index > 0) leftMargin = dp(4)
             })
@@ -521,6 +522,10 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         appendMessage("Toi", message)
         val lower = message.lowercase(Locale.FRENCH)
         when {
+            lower in listOf("supprime la conversation", "efface la conversation", "supprimer la conversation", "effacer la conversation", "vide la conversation", "efface tout", "supprime tout") -> {
+                confirmClearConversation()
+                return
+            }
             lower.startsWith("appelle ") || lower.startsWith("appeler ") || lower.startsWith("téléphone ") || lower.startsWith("telephone ") -> {
                 val contactName = message.replace(Regex("(?i)^(appelle|appeler|téléphone|telephone)\\s*"), "").trim()
                 if (contactName.matches(Regex("[+0-9() .-]{5,}"))) showCallDialog(contactName)
@@ -1068,6 +1073,21 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         if (::micButton.isInitialized) micButton.text = "🎙"
         appendMessage("LAUNO", message)
         speakAsLauno(message, "launo_reply")
+    }
+
+    private fun confirmClearConversation() {
+        AlertDialog.Builder(this)
+            .setTitle("Supprimer la conversation ?")
+            .setMessage("Cela effacera l'historique affiché et enregistré sur ce téléphone. Cette action est irréversible.")
+            .setPositiveButton("Supprimer") { _, _ ->
+                val welcome = "LAUNO : Bonjour ! Je suis LAUNO. Tu peux discuter hors ligne avec mon IA locale, utiliser ma voix ou rechercher sur Internet."
+                conversation.text = welcome
+                prefs.edit().putString("history", welcome).apply()
+                input.setText("")
+                scroll.post { scroll.fullScroll(ScrollView.FOCUS_DOWN) }
+            }
+            .setNegativeButton("Annuler", null)
+            .show()
     }
 
     private fun appendMessage(who: String, message: String) {
