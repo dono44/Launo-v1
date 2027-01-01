@@ -28,6 +28,7 @@ object LaunoNeuralVoice {
     private val main = Handler(Looper.getMainLooper())
     @Volatile private var engine: OfflineTts? = null
     @Volatile private var modelDirectory: File? = null
+    @Volatile private var loadError: String = ""
     private val speaking = AtomicBoolean(false)
 
     fun installFromArchive(context: Context, archive: File): Boolean {
@@ -108,12 +109,16 @@ object LaunoNeuralVoice {
                 numThreads = 2
             )
             engine = OfflineTts(config = config)
+            loadError = ""
             true
         } catch (e: Exception) {
             engine = null
+            loadError = (e.message ?: e.javaClass.simpleName).take(500)
             false
         }
     }
+
+    fun lastError(): String = loadError
 
     fun isReady(): Boolean = engine != null
 
