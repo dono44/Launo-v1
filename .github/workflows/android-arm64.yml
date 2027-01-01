@@ -1,4 +1,4 @@
-name: Build LAUNO Android ARM64 (1.9.4 - contacts vocaux final)
+name: Build LAUNO Android ARM64 (1.9.4 - final contacts)
 
 on:
   workflow_dispatch:
