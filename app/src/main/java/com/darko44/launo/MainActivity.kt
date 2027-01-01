@@ -1007,6 +1007,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     runOnUiThread {
                         if (!isFinishing) {
                             micButton.text = "🎙"
+                            updateWebVoiceState(true, "Microphone actif — je t’écoute…")
                         }
                     }
                 }
@@ -1032,6 +1033,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     runOnUiThread {
                         if (!isFinishing) {
                             micButton.text = "🎙"
+                            updateWebVoiceState(false, reason)
                         }
                     }
                     if (!isFinishing && !isDestroyed && error != SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS &&
