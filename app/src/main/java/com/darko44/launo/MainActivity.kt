@@ -25,6 +25,8 @@ import android.app.TimePickerDialog
 import android.content.ContentValues
 import android.provider.Settings
 import android.app.NotificationManager
+import android.app.NotificationChannel
+import android.app.Notification
 import android.app.role.RoleManager
 import android.os.Bundle
 import android.os.Handler
@@ -185,6 +187,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             ContextCompat.RECEIVER_NOT_EXPORTED
         )
         downloadReceiverRegistered = true
+        createLaunoNotificationChannel()
         startQwenDownloadIfNeeded()
         startDownloadProgressUpdates()
         window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
@@ -498,6 +501,30 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         appendMessage("Toi", message)
         val lower = message.lowercase(Locale.FRENCH)
         when {
+            lower.startsWith("souviens-toi que ") || lower.startsWith("souviens toi que ") ||
+                lower.startsWith("mémorise que ") || lower.startsWith("memorise que ") -> {
+                val note = message.substringAfter("que", "").trim()
+                if (note.isBlank()) reply("Dis-moi précisément ce que tu veux que je mémorise.")
+                else {
+                    val notes = loadPersonalMemories().toMutableList()
+                    if (notes.none { it.equals(note, ignoreCase = true) }) notes.add(note)
+                    savePersonalMemories(notes)
+                    reply("C'est enregistré dans ma mémoire personnelle sur ce téléphone : $note")
+                }
+                return
+            }
+            lower in listOf("qu'est-ce que tu sais de moi", "que sais-tu de moi", "rappelle-toi de moi", "montre ma mémoire", "ma mémoire") -> {
+                val notes = loadPersonalMemories()
+                reply(if (notes.isEmpty()) "Ma mémoire personnelle est encore vide. Tu peux me dire « Souviens-toi que… » pour enregistrer une information." else "Voici ce que j'ai mémorisé sur ce téléphone :\n" + notes.mapIndexed { i, note -> "${i + 1}. $note" }.joinToString("\n"))
+                return
+            }
+            lower.startsWith("oublie ") || lower.startsWith("oublie que ") -> {
+                val target = message.substringAfter(" ", "").removePrefix("que ").trim()
+                val notes = loadPersonalMemories().filterNot { it.equals(target, ignoreCase = true) }
+                savePersonalMemories(notes)
+                reply("J'ai retiré cette information de ma mémoire personnelle si elle y était enregistrée.")
+                return
+            }
             pendingContactChoices.isNotEmpty() -> {
                 val choice = Regex("""^\s*(\d+)\s*$""").matchEntire(lower)?.groupValues?.get(1)?.toIntOrNull()
                 if (lower in listOf("annule", "annuler", "non", "stop")) {
@@ -621,6 +648,44 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
      * Réponses de base disponibles sans PC et sans modèle GGUF.
      * Elles permettent à LAUNO de rester utilisable pendant le téléchargement.
      */
+    private fun loadPersonalMemories(): List<String> {
+        val raw = prefs.getString("personal_memory_v1", "[]") ?: "[]"
+        return try {
+            val array = org.json.JSONArray(raw)
+            (0 until array.length()).mapNotNull { array.optString(it).takeIf { value -> value.isNotBlank() } }
+        } catch (_: Exception) { emptyList() }
+    }
+
+    private fun savePersonalMemories(notes: List<String>) {
+        val array = org.json.JSONArray()
+        notes.take(100).forEach { array.put(it.take(500)) }
+        prefs.edit().putString("personal_memory_v1", array.toString()).apply()
+    }
+
+    private fun createLaunoNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel("launo_alerts", "Notifications LAUNO", NotificationManager.IMPORTANCE_DEFAULT)
+                .apply { description = "Rappels et alertes de ton assistante LAUNO." }
+            getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        }
+    }
+
+    private fun sendLaunoNotification(title: String, message: String) {
+        if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            appendMessage("LAUNO", "Autorise les notifications Android pour recevoir mes alertes.")
+            return
+        }
+        try {
+            val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(this, "launo_alerts") else Notification.Builder(this)
+            val notification = builder.setSmallIcon(android.R.drawable.ic_dialog_info)
+                .setContentTitle(title).setContentText(message)
+                .setStyle(Notification.BigTextStyle().bigText(message)).setAutoCancel(true).build()
+            getSystemService(NotificationManager::class.java).notify((System.currentTimeMillis() % Int.MAX_VALUE).toInt(), notification)
+        } catch (e: Exception) {
+            appendMessage("LAUNO", "Impossible d'afficher la notification : ${e.message ?: "erreur inconnue"}.")
+        }
+    }
+
     private fun requestCalendarAccess() {
         val permissions = arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR)
         if (permissions.all { ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED }) {
