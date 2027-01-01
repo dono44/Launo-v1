@@ -295,16 +295,43 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     private fun installLaunoVoiceModel() {
         Thread {
+            val archive = File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), LAUNO_VOICE_ARCHIVE)
             try {
-                val archive = File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), LAUNO_VOICE_ARCHIVE)
-                if (!archive.isFile || archive.length() < 10_000_000L) throw IllegalStateException("archive vocale absente ou incomplète")
+                val manager = getSystemService(DOWNLOAD_SERVICE) as DownloadManager
+                val id = prefs.getLong(KEY_LAUNO_VOICE_DOWNLOAD_ID, -1L)
+                var status = -1
+                var reason = 0
+                var reportedBytes = -1L
+                if (id >= 0L) {
+                    manager.query(DownloadManager.Query().setFilterById(id))?.use { cursor ->
+                        if (cursor.moveToFirst()) {
+                            status = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+                            reason = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON))
+                            reportedBytes = cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
+                        }
+                    }
+                }
+                check(status == DownloadManager.STATUS_SUCCESSFUL) {
+                    "Téléchargement vocal non terminé (état $status, code $reason, ${reportedBytes.coerceAtLeast(0L)} octets)"
+                }
+                check(archive.isFile) { "Archive vocale introuvable dans le stockage privé de LAUNO" }
+                check(archive.length() == 67_207_459L) {
+                    "Archive vocale tronquée : ${archive.length()} octets reçus sur 67 207 459"
+                }
                 val ready = LaunoNeuralVoice.installFromArchive(this, archive)
                 runOnUiThread {
-                    if (ready) appendMessage("LAUNO", "Ma voix neuronale française est installée et prête.")
-                    else appendMessage("LAUNO", "Le moteur vocal n'a pas chargé le modèle : " + LaunoNeuralVoice.lastError() + ". La voix Android reste utilisée en attendant.")
+                    if (ready) {
+                        prefs.edit().remove(KEY_LAUNO_VOICE_DOWNLOAD_ID).apply()
+                        appendMessage("LAUNO", "Ma voix neuronale française est installée et prête. Elle fonctionne maintenant hors ligne.")
+                    } else appendMessage("LAUNO", "Le moteur vocal n'a pas chargé le modèle : " + LaunoNeuralVoice.lastError() + ". La voix de secours reste active.")
                 }
             } catch (e: Exception) {
-                runOnUiThread { appendMessage("LAUNO", "Installation de ma voix impossible : " + (e.message ?: "erreur inconnue")) }
+                val detail = e.message ?: "erreur inconnue"
+                runOnUiThread {
+                    appendMessage("LAUNO", "Installation de ma voix impossible : $detail. Je conserve la voix de secours et je pourrai retenter le téléchargement.")
+                }
+                if (archive.exists() && archive.length() != 67_207_459L) archive.delete()
+                prefs.edit().remove(KEY_LAUNO_VOICE_DOWNLOAD_ID).apply()
             }
         }.start()
     }
