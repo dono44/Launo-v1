@@ -34,6 +34,8 @@ import android.os.Handler
 import android.os.Looper
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import android.speech.RecognitionService
+import android.content.ComponentName
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.widget.Button
@@ -1485,7 +1487,44 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             appendMessage("LAUNO", "Autorise le microphone dans les paramètres Android pour utiliser la voix.")
             return
         }
-        if (speechRecognizer == null) speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this)
+        if (speechRecognizer == null) {
+            val services = try {
+                packageManager.queryIntentServices(
+                    Intent(RecognitionService.SERVICE_INTERFACE),
+                    PackageManager.GET_META_DATA
+                )
+            } catch (_: Exception) { emptyList() }
+            val googleService = services.firstOrNull {
+                it.serviceInfo?.packageName == "com.google.android.googlequicksearchbox"
+            }?.serviceInfo
+            val selectedService = googleService ?: services.firstOrNull {
+                it.serviceInfo != null && it.serviceInfo.exported
+            }?.serviceInfo
+            if (selectedService == null) {
+                updateWebVoiceState(false, "Aucun moteur de reconnaissance vocale installé.")
+                appendMessage("LAUNO", "Je ne trouve aucun moteur de reconnaissance vocale sur ce téléphone. Installe ou active l'application Google, puis réessaie.")
+                try {
+                    AlertDialog.Builder(this)
+                        .setTitle("Moteur vocal manquant")
+                        .setMessage("Android ne fournit aucun service de reconnaissance vocale. Installe ou active l'application Google, puis vérifie Paramètres > Langues et saisie > Saisie vocale.")
+                        .setPositiveButton("Paramètres") { _, _ ->
+                            try { startActivity(Intent("com.android.settings.VOICE_INPUT_SETTINGS")) }
+                            catch (_: Exception) { try { startActivity(Intent(Settings.ACTION_SETTINGS)) } catch (_: Exception) {} }
+                        }
+                        .setNegativeButton("Fermer", null).show()
+                } catch (_: Exception) {}
+                return
+            }
+            speechRecognizer = try {
+                SpeechRecognizer.createSpeechRecognizer(
+                    this, ComponentName(selectedService.packageName, selectedService.name)
+                )
+            } catch (e: Exception) {
+                appendMessage("LAUNO", "Impossible d'ouvrir le moteur vocal : " + (e.message ?: "erreur inconnue"))
+                null
+            }
+            if (speechRecognizer == null) return
+        }
         speechRecognizer?.also { recognizer ->
             recognizer.setRecognitionListener(object : android.speech.RecognitionListener {
                 override fun onReadyForSpeech(params: Bundle?) {
