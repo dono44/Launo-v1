@@ -17,6 +17,8 @@
 .mic:before{content:"";position:absolute;inset:-8px;border:2px solid #a34dff;border-radius:50%;opacity:.8;filter:blur(1px)}
 .mic.listening{animation:pulse 1.2s infinite;box-shadow:0 0 25px #00eaff,0 0 50px #8a39ff}
 .hint{width:100%;max-width:680px;text-align:center;padding:12px 10px;border:1px solid #147cff;border-radius:40px;background:rgba(5,14,34,.9);box-shadow:0 0 13px #006eff77,inset 0 0 8px #0d5dff33;font-size:clamp(14px,3.8vw,20px)}
+#chat{width:100%;max-width:680px;max-height:22vh;overflow-y:auto;white-space:pre-wrap;word-break:break-word;font-size:14px;line-height:1.4;padding:10px 14px;border:1px solid #2778d9;border-radius:18px;background:rgba(5,14,34,.92);user-select:text}
+#model{font-size:11px;color:#d4e5ff;text-align:center}
 .status{font-size:11px;color:#7cecff;min-height:13px;text-align:center}
 @keyframes pulse{50%{transform:scale(1.05);filter:brightness(1.3)}}
 @media (orientation:landscape){.top{height:18%}.menu{width:185px;left:2%}.bottom{position:absolute;bottom:2%;left:50%;transform:translateX(-50%);width:min(55%,600px)}.mic{width:82px;height:82px}.hint{font-size:15px}}
@@ -33,12 +35,12 @@
 <button onclick="act('clear')"><span class="ico">▤</span><span>Supprimer la conversation</span></button>
 <button onclick="act('settings')"><span class="ico">⚙</span><span>Paramètres</span></button>
 <button onclick="act('about')"><span class="ico">ⓘ</span><span>À propos</span></button>
-</nav></main><footer class="bottom"><button class="mic" id="mic" onclick="act('mic')" aria-label="Activer le microphone">🎙</button><div class="hint" id="hint">Je t’écoute… dis « Launo »…</div><div class="status" id="status"></div></footer></div>
+</nav></main><footer class="bottom"><div id="chat" aria-live="polite"></div><div id="model"></div><button class="mic" id="mic" onclick="act('mic')" aria-label="Activer le microphone">🎙</button><div class="hint" id="hint">Je t’écoute… dis « Launo »…</div><div class="status" id="status"></div></footer></div>
 <script>
 const $=id=>document.getElementById(id);
 function tick(){const d=new Date();$('clock').textContent=d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});$('date').textContent=d.toLocaleDateString('fr-FR',{weekday:'short',day:'numeric',month:'short',year:'numeric'});}tick();setInterval(tick,1000);
 function act(name){if(window.LaunoNative&&LaunoNative.action)LaunoNative.action(name);}
-window.LaunoUI={status(t){$('status').textContent=t||'';},listening(v){$('mic').classList.toggle('listening',!!v);$('hint').textContent=v?'Je t’écoute… parle maintenant':'Je t’écoute… dis « Launo »…';}};
+window.LaunoUI={chat(t){const c=$('chat');c.textContent=(t||'').trim();c.scrollTop=c.scrollHeight;},model(t){$('model').textContent=t||'';},status(t){$('status').textContent=t||'';},listening(v){$('mic').classList.toggle('listening',!!v);$('hint').textContent=v?'Je t’écoute… parle maintenant':'Je t’écoute… dis « Launo »…';}};
 const canvas=$('face'),ctx=canvas.getContext('2d',{alpha:true});let dots=[],w=0,h=0,t=0,lastFrame=0,scale=1;
 const TAU=Math.PI*2,rand=(a,b)=>a+Math.random()*(b-a);
 function add(x,y,z,r=1){if(x>.20&&x<.98&&y>.02&&y<.99)dots.push({x,y,z,r:rand(r*.55,r*1.35),p:rand(0,TAU),speed:rand(.65,1.3)});}

@@ -14,6 +14,12 @@ android {
         targetSdk = 35
         versionCode = 58
         versionName = "1.10.3"
+        externalNativeBuild {
+            cmake {
+                // llama.cpp doit être optimisé même dans l'APK debug.
+                arguments += listOf("-DCMAKE_BUILD_TYPE=Release", "-DGGML_CPU_ARM_ARCH=armv8.2-a+dotprod")
+            }
+        }
         ndk {
             abiFilters += listOf("arm64-v8a")
         }

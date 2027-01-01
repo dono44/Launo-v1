@@ -71,6 +71,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private var ttsReady = false
     private var listeningActive = false
     private var restartingListening = false
+    private var acceptNextSpeech = false
     private val webExecutor = Executors.newSingleThreadExecutor()
     private val prefs by lazy { getSharedPreferences("launo_chat", MODE_PRIVATE) }
     private var downloadReceiverRegistered = false
@@ -102,7 +103,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         private const val KEY_QWEN_VERIFIED_MODIFIED = "qwen3_4b_verified_modified"
         private const val QWEN_FILE_NAME = "Qwen3-4B-Q4_K_M.gguf"
         private const val QWEN_URL = "https://huggingface.co/Qwen/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_K_M.gguf"
-        private const val QWEN_SHA256 = ""
+        private const val QWEN_SHA256 = "7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5"
     }
 
     private val permissionLauncher =
@@ -293,6 +294,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             override fun run() {
                 if (isFinishing || isDestroyed) return
                 refreshDownloadProgress()
+                val label = org.json.JSONObject.quote(downloadLabel.text.toString())
+                if (::launoWebView.isInitialized) launoWebView.evaluateJavascript("window.LaunoUI&&LaunoUI.model($label)", null)
                 uiHandler.postDelayed(this, 1000L)
             }
         }
@@ -411,7 +414,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             settings.allowFileAccess = true
             settings.allowContentAccess = false
             settings.javaScriptCanOpenWindowsAutomatically = false
-            webViewClient = WebViewClient()
+            webViewClient = object : WebViewClient() {
+                override fun onPageFinished(view: WebView?, url: String?) = showChat()
+            }
             addJavascriptInterface(LaunoWebBridge(), "LaunoNative")
         }
         root.addView(launoWebView, android.widget.FrameLayout.LayoutParams(-1, -1))
@@ -451,6 +456,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                             listeningActive = false
                             restartingListening = false
                             speechRecognizer?.cancel()
+                            acceptNextSpeech = true
                             startListening()
                         }
                     }
@@ -576,11 +582,11 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 appendMessage("LAUNO", "Je lance une recherche Internet pour : $query")
                 openWebSearch(query)
             }
-            lower.contains("bonjour") || lower.contains("salut") ->
+            Regex("""^(bonjour|salut|coucou)[ !.?]*$""").matches(lower) ->
                 reply("Bonjour ! Que puis-je faire pour toi ? Tu peux me demander une recherche Internet.")
             lower.contains("qui es-tu") ->
                 reply("Je suis LAUNO, ton assistante Android. Mes fonctions IA avancées sont encore en cours d'intégration.")
-            lower.contains("launo") || lower.contains("lono") || lower.contains("hey") || lower.contains("hé") -> reply("Je suis là !")
+            Regex("""^(hey|hé)[ !.?]*$""").matches(lower) -> reply("Je suis là !")
             else -> {
                 webExecutor.execute {
                     val modelFile = qwenModelFile()
@@ -627,7 +633,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private fun showAgenda() {
         try {
             val now = System.currentTimeMillis()
-            val builder = StringBuilder("Voici tes prochains rendez-vous :\\n\\n")
+            val builder = StringBuilder("Voici tes prochains rendez-vous :\n\n")
             val projection = arrayOf(
                 CalendarContract.Events.TITLE,
                 CalendarContract.Events.DTSTART,
@@ -652,7 +658,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                         .append(" — ").append(format.format(java.util.Date(cursor.getLong(startCol))))
                     val location = cursor.getString(locationCol)
                     if (!location.isNullOrBlank()) builder.append(" — ").append(location)
-                    builder.append("\\n")
+                    builder.append("\n")
                 }
                 if (count == 0) builder.append("Aucun rendez-vous futur trouvé.")
             }
@@ -1061,6 +1067,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun speakAsLauno(message: String, utteranceId: String) {
+        // Coupe le micro pendant que LAUNO parle, pour qu'elle ne s'entende pas.
+        speechRecognizer?.cancel()
+        listeningActive = false
         face.setSpeaking(true)
         tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(id: String?) {
@@ -1254,9 +1263,15 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 override fun onResults(results: Bundle?) {
                     listeningActive = false
                     val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
-                    if (!text.isNullOrBlank()) {
+                    val expected = acceptNextSpeech || awaitingSmsBody || awaitingSmsConfirmation ||
+                        pendingContactChoices.isNotEmpty()
+                    acceptNextSpeech = false
+                    if (!text.isNullOrBlank() && (expected || WakeWordMatcher.containsWakeWord(text))) {
                         val command = text.replace(Regex("(?i)\\b(hey|hé|launo|lono)\\b[,\\s]*"), "").trim()
-                        if (command.isBlank()) reply("Oui, je t'écoute.") else handleMessage(command)
+                        if (command.isBlank()) {
+                            acceptNextSpeech = true
+                            reply("Oui, je t'écoute.")
+                        } else handleMessage(command)
                     } else {
                         startListening()
                     }
@@ -1295,6 +1310,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 val welcome = "LAUNO : Bonjour ! Je suis LAUNO. Tu peux discuter hors ligne avec mon IA locale, utiliser ma voix ou rechercher sur Internet."
                 conversation.text = welcome
                 prefs.edit().putString("history", welcome).apply()
+                showChat()
                 input.setText("")
                 scroll.post { scroll.fullScroll(ScrollView.FOCUS_DOWN) }
             }
@@ -1302,9 +1318,16 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             .show()
     }
 
+    private fun showChat() {
+        if (!::launoWebView.isInitialized || isFinishing || isDestroyed) return
+        val safe = org.json.JSONObject.quote(conversation.text.toString().takeLast(6000))
+        launoWebView.post { launoWebView.evaluateJavascript("window.LaunoUI&&LaunoUI.chat($safe)", null) }
+    }
+
     private fun appendMessage(who: String, message: String) {
         conversation.append("\n\n$who : $message")
         prefs.edit().putString("history", conversation.text.toString()).apply()
+        showChat()
         scroll.post { scroll.fullScroll(ScrollView.FOCUS_DOWN) }
     }
 
