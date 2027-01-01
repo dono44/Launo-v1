@@ -129,7 +129,19 @@ object LaunoNeuralVoice {
             var track: AudioTrack? = null
             var success = false
             try {
-                val rate = tts.sampleRate()
+                // Génération complète sans callback JNI : évite de faire transiter
+                // des tableaux audio Kotlin à travers un callback natif pendant la synthèse.
+                val safeText = text.trim().take(500)
+                check(safeText.isNotBlank()) { "Texte vocal vide" }
+                val generated = tts.generateWithConfig(
+                    text = safeText,
+                    config = GenerationConfig(sid = 0, speed = 0.96f)
+                )
+                val samples = generated.samples
+                val rate = generated.sampleRate
+                check(rate in 8000..96000) { "Fréquence audio invalide : $rate" }
+                check(samples.isNotEmpty()) { "Piper n'a produit aucun échantillon audio" }
+
                 val encoding = AudioFormat.ENCODING_PCM_16BIT
                 val minBytes = AudioTrack.getMinBufferSize(
                     rate, AudioFormat.CHANNEL_OUT_MONO, encoding
@@ -145,31 +157,25 @@ object LaunoNeuralVoice {
                     .setEncoding(encoding)
                     .build()
                 track = AudioTrack(
-                    attributes, format, maxOf(minBytes, rate), AudioTrack.MODE_STREAM,
-                    android.media.AudioManager.AUDIO_SESSION_ID_GENERATE
+                    attributes, format, maxOf(minBytes, rate),
+                    AudioTrack.MODE_STREAM, android.media.AudioManager.AUDIO_SESSION_ID_GENERATE
                 )
                 check(track.state == AudioTrack.STATE_INITIALIZED) { "AudioTrack non initialisé" }
                 track.play()
                 check(track.playState == AudioTrack.PLAYSTATE_PLAYING) { "AudioTrack n'a pas démarré" }
-                val activeTrack = track
-                var wroteSamples = false
-                tts.generateWithConfigAndCallback(
-                    text = text,
-                    config = GenerationConfig(sid = 0, speed = 0.96f),
-                    callback = { samples ->
-                        if (!speaking.get()) 0
-                        else {
-                            val pcm = ShortArray(samples.size) { i ->
-                                (samples[i].coerceIn(-1.0f, 1.0f) * 32767.0f).toInt().toShort()
-                            }
-                            val written = activeTrack.write(pcm, 0, pcm.size, AudioTrack.WRITE_BLOCKING)
-                            if (written > 0) wroteSamples = true
-                            if (written < 0) throw IllegalStateException("Écriture audio impossible : $written")
-                            if (written == pcm.size) 1 else 0
-                        }
+
+                val chunkSize = 4096
+                var offset = 0
+                while (offset < samples.size && speaking.get()) {
+                    val count = minOf(chunkSize, samples.size - offset)
+                    val pcm = ShortArray(count) { i ->
+                        (samples[offset + i].coerceIn(-1.0f, 1.0f) * 32767.0f).toInt().toShort()
                     }
-                )
-                check(wroteSamples) { "La synthèse n'a produit aucun échantillon audio" }
+                    val written = track.write(pcm, 0, pcm.size, AudioTrack.WRITE_BLOCKING)
+                    check(written > 0) { "Écriture audio impossible : $written" }
+                    offset += written
+                }
+                check(speaking.get()) { "Lecture interrompue" }
                 success = true
                 loadError = ""
             } catch (e: Exception) {
@@ -178,7 +184,7 @@ object LaunoNeuralVoice {
                 try { track?.pause() } catch (_: Exception) { }
                 try { track?.flush() } catch (_: Exception) { }
                 try { track?.stop() } catch (_: Exception) { }
-                track?.release()
+                try { track?.release() } catch (_: Exception) { }
                 speaking.set(false)
                 val result = success
                 main.post { onFinished(result) }
