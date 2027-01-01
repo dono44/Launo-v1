@@ -75,6 +75,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private var awaitingSmsBody = false
     private var awaitingSmsConfirmation = false
     private var pendingCallContact: LaunoContact? = null
+    private var pendingContactChoices: List<LaunoContact> = emptyList()
+    private var pendingChoiceAction: String = ""
+    private var pendingChoiceBody: String = ""
     private val qwenDownloadReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action != DownloadManager.ACTION_DOWNLOAD_COMPLETE) return
@@ -528,6 +531,24 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         appendMessage("Toi", message)
         val lower = message.lowercase(Locale.FRENCH)
         when {
+            pendingContactChoices.isNotEmpty() -> {
+                val choice = Regex("""^\\s*(\\d+)\\s*$""").matchEntire(lower)?.groupValues?.get(1)?.toIntOrNull()
+                if (lower in listOf("annule", "annuler", "non", "stop")) {
+                    pendingContactChoices = emptyList()
+                    reply("Choix du contact annulé.")
+                } else if (choice == null || choice !in 1..pendingContactChoices.size) {
+                    reply("Dis le numéro du contact, par exemple 1 ou 2, ou annule.")
+                } else {
+                    val contact = pendingContactChoices[choice - 1]
+                    val action = pendingChoiceAction
+                    val body = pendingChoiceBody
+                    pendingContactChoices = emptyList()
+                    pendingChoiceAction = ""
+                    pendingChoiceBody = ""
+                    continueContactAction(contact, action, body)
+                }
+                return
+            }
             awaitingSmsBody -> {
                 if (lower in listOf("annule", "annuler", "non", "stop")) {
                     clearPendingSms()
@@ -872,10 +893,13 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             0 -> reply("Aucun numéro trouvé pour $name. Vérifie tes contacts.")
             1 -> continueContactAction(matches.first(), action, body)
             else -> {
+                pendingContactChoices = matches
+                pendingChoiceAction = action
+                pendingChoiceBody = body
                 val choices = matches.mapIndexed { index, contact -> "${index + 1}. ${contact.name} — ${contact.number}" }
-                AlertDialog.Builder(this).setTitle("Choisis un contact")
-                    .setItems(choices.toTypedArray()) { _, which -> continueContactAction(matches[which], action, body) }
-                    .setNegativeButton("Annuler", null).show()
+                val prompt = "Plusieurs contacts correspondent. Dis le numéro à choisir : " + choices.joinToString(". ")
+                appendMessage("LAUNO", prompt)
+                speakAsLauno(prompt, "launo_contact_choices")
             }
         }
     }
