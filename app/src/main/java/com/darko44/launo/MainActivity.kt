@@ -557,11 +557,15 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     "mic" -> {
                         if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                             permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                        } else {
+                        } else if (listeningActive) {
                             listeningActive = false
                             restartingListening = false
-                            speechRecognizer?.cancel()
+                            speechRecognizer?.stopListening()
+                            updateWebVoiceState(false, "Écoute arrêtée.")
+                        } else {
+                            restartingListening = false
                             acceptNextSpeech = true
+                            updateWebVoiceState(false, "Démarrage du microphone…")
                             startListening()
                         }
                     }
