@@ -11,6 +11,7 @@ on:
       - launo-1.9-ecran-permissions
       - launo-1.9.2-sms-appels
       - launo-1.9.5-visage-particules
+      - refonte-optimisation
 
 permissions:
   contents: read
@@ -65,7 +66,7 @@ jobs:
       - name: Upload signed APK
         uses: actions/upload-artifact@v4
         with:
-          name: launo-stable-v61-arm64
+          name: launo-v1.14.0-arm64
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
           retention-days: 14
