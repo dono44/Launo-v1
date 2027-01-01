@@ -7,6 +7,7 @@ on:
       - main
       - dev
       - dev1
+      - dev2
       - integration-launo-complete
       - launo-1.9-ecran-permissions
       - launo-1.9.2-sms-appels
