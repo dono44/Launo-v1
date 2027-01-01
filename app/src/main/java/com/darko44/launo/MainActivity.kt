@@ -694,12 +694,19 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 return
             }
             lower.startsWith("sms ") || lower.startsWith("envoie un sms") || lower.startsWith("envoie un message") || lower.startsWith("envoi un sms") -> {
-                val cleaned = message.replace(Regex("(?i)^(sms|envoie un sms à|envoie un sms a|envoie un message à|envoie un message a|envoi un sms à|envoi un sms a)\\s*"), "").trim()
-                val split = cleaned.split(Regex("\\s*[:;]\\s*"), limit = 2)
+                val cleaned = message.replace(
+                    Regex("(?i)^(?:sms|envoie un sms|envoi un sms|envoie un message)\\s*(?:à|a)?\\s*"), ""
+                ).trim()
+                val split = cleaned.split(Regex("\\s*(?::|;|\\bpour\\b)\\s*"), limit = 2)
                 val contactName = split.firstOrNull().orEmpty().trim()
                 val body = split.getOrNull(1).orEmpty().trim()
-                if (contactName.matches(Regex("[+0-9() .-]{5,}"))) showSmsComposer(contactName, body)
-                else requestContactAction(contactName, "sms", body)
+                if (contactName.isBlank()) {
+                    reply("À qui veux-tu envoyer le SMS ?")
+                } else if (contactName.matches(Regex("[+0-9() .-]{5,}"))) {
+                    showSmsComposer(contactName, body)
+                } else {
+                    requestContactAction(contactName, "sms", body)
+                }
                 return
             }
 
@@ -1182,11 +1189,17 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun placeCall(contact: LaunoContact) {
+        // ACTION_DIAL fonctionne sans permission CALL_PHONE et laisse l'utilisateur valider l'appel.
         try {
-            startActivity(Intent(Intent.ACTION_CALL, Uri.parse("tel:" + Uri.encode(contact.number))))
-            appendMessage("LAUNO", "Appel vers " + contact.name + " lancé.")
+            val intent = Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", contact.number, null))
+            if (intent.resolveActivity(packageManager) == null) {
+                appendMessage("LAUNO", "Aucune application Téléphone n'est disponible sur ce téléphone.")
+                return
+            }
+            startActivity(intent)
+            appendMessage("LAUNO", "Numéro de " + contact.name + " ouvert dans l'application Téléphone. Appuie sur Appeler pour lancer l'appel.")
         } catch (e: Exception) {
-            appendMessage("LAUNO", "Impossible de lancer l'appel : " + (e.message ?: "erreur inconnue"))
+            appendMessage("LAUNO", "Impossible d'ouvrir l'application Téléphone : " + (e.message ?: "erreur inconnue"))
         } finally { pendingCallContact = null }
     }
 
@@ -1211,15 +1224,21 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         val contact = pendingSmsContact ?: return
         val body = pendingSmsBody
         try {
-            val manager = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) getSystemService(SmsManager::class.java) else SmsManager.getDefault()
-            val parts = manager.divideMessage(body)
-            if (parts.size > 1) manager.sendMultipartTextMessage(contact.number, null, parts, null, null)
-            else manager.sendTextMessage(contact.number, null, body, null, null)
+            // Ouvre l'application SMS par ACTION_SENDTO : pas de dépendance à SmsManager,
+            // au rôle SMS par défaut ni à une permission SEND_SMS parfois refusée par Android.
+            val intent = Intent(Intent.ACTION_SENDTO, Uri.fromParts("smsto", contact.number, null)).apply {
+                putExtra("sms_body", body)
+            }
+            if (intent.resolveActivity(packageManager) == null) {
+                appendMessage("LAUNO", "Aucune application SMS compatible n'est installée.")
+                return
+            }
+            startActivity(intent)
+            appendMessage("LAUNO", "SMS préparé pour " + contact.name + ". Vérifie le texte puis appuie sur Envoyer dans ton application SMS.")
+            speakAsLauno("J'ai préparé le SMS pour " + contact.name + ". Vérifie-le puis appuie sur Envoyer.", "launo_sms_ready")
             clearPendingSms()
-            appendMessage("LAUNO", "SMS envoyé à " + contact.name + ".")
-            speakAsLauno("Le SMS a été envoyé à " + contact.name + ".", "launo_sms_sent")
         } catch (e: Exception) {
-            appendMessage("LAUNO", "Échec de l'envoi du SMS : " + (e.message ?: "erreur inconnue"))
+            appendMessage("LAUNO", "Impossible d'ouvrir l'application SMS : " + (e.message ?: "erreur inconnue"))
             clearPendingSms()
         }
     }
