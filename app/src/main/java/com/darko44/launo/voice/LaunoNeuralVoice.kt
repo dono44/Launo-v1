@@ -122,16 +122,19 @@ object LaunoNeuralVoice {
 
     fun isReady(): Boolean = engine != null
 
-    fun speak(text: String, onFinished: () -> Unit): Boolean {
+    fun speak(text: String, onFinished: (Boolean) -> Unit): Boolean {
         val tts = engine ?: return false
         if (!speaking.compareAndSet(false, true)) return false
         worker.execute {
             var track: AudioTrack? = null
+            var success = false
             try {
                 val rate = tts.sampleRate()
+                val encoding = AudioFormat.ENCODING_PCM_16BIT
                 val minBytes = AudioTrack.getMinBufferSize(
-                    rate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_FLOAT
-                ).coerceAtLeast(rate / 2)
+                    rate, AudioFormat.CHANNEL_OUT_MONO, encoding
+                )
+                check(minBytes > 0) { "AudioTrack buffer invalide : $minBytes" }
                 val attributes = AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_MEDIA)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
@@ -139,29 +142,46 @@ object LaunoNeuralVoice {
                 val format = AudioFormat.Builder()
                     .setSampleRate(rate)
                     .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                    .setEncoding(AudioFormat.ENCODING_PCM_FLOAT)
+                    .setEncoding(encoding)
                     .build()
-                track = AudioTrack(attributes, format, minBytes, AudioTrack.MODE_STREAM, android.media.AudioManager.AUDIO_SESSION_ID_GENERATE)
+                track = AudioTrack(
+                    attributes, format, maxOf(minBytes, rate), AudioTrack.MODE_STREAM,
+                    android.media.AudioManager.AUDIO_SESSION_ID_GENERATE
+                )
+                check(track.state == AudioTrack.STATE_INITIALIZED) { "AudioTrack non initialisé" }
                 track.play()
+                check(track.playState == AudioTrack.PLAYSTATE_PLAYING) { "AudioTrack n'a pas démarré" }
                 val activeTrack = track
+                var wroteSamples = false
                 tts.generateWithConfigAndCallback(
                     text = text,
                     config = GenerationConfig(sid = 0, speed = 0.96f),
                     callback = { samples ->
                         if (!speaking.get()) 0
                         else {
-                            val written = activeTrack.write(samples, 0, samples.size, AudioTrack.WRITE_BLOCKING)
-                            if (written < 0) 0 else 1
+                            val pcm = ShortArray(samples.size) { i ->
+                                (samples[i].coerceIn(-1.0f, 1.0f) * 32767.0f).toInt().toShort()
+                            }
+                            val written = activeTrack.write(pcm, 0, pcm.size, AudioTrack.WRITE_BLOCKING)
+                            if (written > 0) wroteSamples = true
+                            if (written < 0) throw IllegalStateException("Écriture audio impossible : $written")
+                            if (written == pcm.size) 1 else 0
                         }
                     }
                 )
-            } catch (_: Exception) {
-                // A failed synthesis is reported by the caller through completion.
+                check(wroteSamples) { "La synthèse n'a produit aucun échantillon audio" }
+                success = true
+                loadError = ""
+            } catch (e: Exception) {
+                loadError = (e.message ?: e.javaClass.simpleName).take(500)
             } finally {
+                try { track?.pause() } catch (_: Exception) { }
+                try { track?.flush() } catch (_: Exception) { }
                 try { track?.stop() } catch (_: Exception) { }
                 track?.release()
                 speaking.set(false)
-                main.post { onFinished() }
+                val result = success
+                main.post { onFinished(result) }
             }
         }
         return true
