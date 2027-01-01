@@ -1020,7 +1020,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     runOnUiThread {
                         if (!isFinishing) {
                             micButton.text = "🎙"
-                            downloadLabel.text = downloadLabel.text.toString().substringBefore("\nÉtat vocal :") + "\nÉtat vocal : écoute active — parle maintenant"
+                            updateWebVoiceState(true, "Écoute active — parle maintenant")
                         }
                     }
                 }
@@ -1029,7 +1029,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 override fun onBufferReceived(buffer: ByteArray?) {}
                 override fun onEndOfSpeech() {
                     listeningActive = false
-                    runOnUiThread { if (!isFinishing) micButton.text = "🎙" }
+                    runOnUiThread { if (!isFinishing) { micButton.text = "🎙"; updateWebVoiceState(false, "Traitement vocal…") } }
                 }
                 override fun onError(error: Int) {
                     listeningActive = false
@@ -1046,7 +1046,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     runOnUiThread {
                         if (!isFinishing) {
                             micButton.text = "🎙"
-                            downloadLabel.text = "État vocal : $reason — appuie sur PARLER pour réessayer."
+                            updateWebVoiceState(false, reason)
                         }
                     }
                     if (!isFinishing && !isDestroyed && error != SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS &&
