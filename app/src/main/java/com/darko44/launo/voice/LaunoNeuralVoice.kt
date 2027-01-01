@@ -136,7 +136,7 @@ object LaunoNeuralVoice {
                     .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
                     .setEncoding(AudioFormat.ENCODING_PCM_FLOAT)
                     .build()
-                track = AudioTrack(attributes, format, minBytes, AudioTrack.MODE_STREAM, AudioTrack.AUDIO_SESSION_ID_GENERATE)
+                track = AudioTrack(attributes, format, minBytes, AudioTrack.MODE_STREAM, android.media.AudioManager.AUDIO_SESSION_ID_GENERATE)
                 track.play()
                 val activeTrack = track
                 tts.generateWithConfigAndCallback(
