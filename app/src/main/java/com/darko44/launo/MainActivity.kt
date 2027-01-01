@@ -98,12 +98,12 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
 
     companion object {
-        private const val KEY_QWEN_DOWNLOAD_ID = "qwen3_4b_download_id"
-        private const val KEY_QWEN_VERIFIED_LENGTH = "qwen3_4b_verified_length"
-        private const val KEY_QWEN_VERIFIED_MODIFIED = "qwen3_4b_verified_modified"
-        private const val QWEN_FILE_NAME = "Qwen3-4B-Q4_K_M.gguf"
-        private const val QWEN_URL = "https://huggingface.co/Qwen/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_K_M.gguf"
-        private const val QWEN_SHA256 = "7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5"
+        private const val KEY_QWEN_DOWNLOAD_ID = "qwen3_17b_download_id"
+        private const val KEY_QWEN_VERIFIED_LENGTH = "qwen3_17b_verified_length"
+        private const val KEY_QWEN_VERIFIED_MODIFIED = "qwen3_17b_verified_modified"
+        private const val QWEN_FILE_NAME = "Qwen3-1.7B-Q4_K_M.gguf"
+        private const val QWEN_URL = "https://huggingface.co/Qwen/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q4_K_M.gguf"
+        private const val QWEN_SHA256 = "d2387ca2dbfee2ffabce7120d3770dadca0b293052bc2f0e138fdc940d9bc7b5"
     }
 
     private val permissionLauncher =
@@ -240,11 +240,11 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             appendMessage("LAUNO", "Impossible d'accéder au stockage privé pour installer Qwen3.")
             return
         }
-        if (modelFile.exists() && modelFile.length() > 2_300_000_000L) {
+        if (modelFile.exists() && modelFile.length() > 1_150_000_000L) {
             val cachedLength = prefs.getLong(KEY_QWEN_VERIFIED_LENGTH, -1L)
             val cachedModified = prefs.getLong(KEY_QWEN_VERIFIED_MODIFIED, -1L)
             if (cachedLength == modelFile.length() && cachedModified == modelFile.lastModified()) {
-                appendMessage("LAUNO", "Qwen3-4B est déjà téléchargé. Le fichier du modèle est prêt.")
+                appendMessage("LAUNO", "Qwen3-1.7B est déjà téléchargé. Le fichier du modèle est prêt.")
                 return
             }
             verifyDownloadedQwenModel()
@@ -261,7 +261,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     if (status == DownloadManager.STATUS_PENDING ||
                         status == DownloadManager.STATUS_RUNNING ||
                         status == DownloadManager.STATUS_PAUSED) {
-                        appendMessage("LAUNO", "Téléchargement de Qwen3-4B en cours ou en attente du Wi-Fi. Android le poursuit en arrière-plan.")
+                        appendMessage("LAUNO", "Téléchargement de Qwen3-1.7B en cours ou en attente du Wi-Fi. Android le poursuit en arrière-plan.")
                         return
                     }
                 }
@@ -270,8 +270,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
         try {
             val request = DownloadManager.Request(Uri.parse(QWEN_URL))
-                .setTitle("LAUNO – Qwen3-4B")
-                .setDescription("Téléchargement du modèle IA local (environ 2,5 Go). Wi-Fi ou données mobiles (4G/5G) autorisés.")
+                .setTitle("LAUNO – Qwen3-1.7B")
+                .setDescription("Téléchargement du modèle IA local (environ 1,28 Go). Wi-Fi ou données mobiles (4G/5G) autorisés.")
                 .setAllowedNetworkTypes(DownloadManager.Request.NETWORK_WIFI or DownloadManager.Request.NETWORK_MOBILE)
                 .setAllowedOverMetered(true)
                 .setAllowedOverRoaming(false)
@@ -279,7 +279,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 .setDestinationInExternalFilesDir(this, Environment.DIRECTORY_DOWNLOADS, QWEN_FILE_NAME)
             val id = downloadManager.enqueue(request)
             prefs.edit().putLong(KEY_QWEN_DOWNLOAD_ID, id).apply()
-            appendMessage("LAUNO", "Je télécharge automatiquement Qwen3-4B Q4_K_M (environ 2,5 Go). Le téléchargement utilise le Wi-Fi ou les données mobiles (4G/5G), même sur réseau mobile, et continue en arrière-plan. Une notification Android indique son avancement.")
+            appendMessage("LAUNO", "Je télécharge automatiquement Qwen3-1.7B Q4_K_M (environ 1,28 Go). Le téléchargement utilise le Wi-Fi ou les données mobiles (4G/5G), même sur réseau mobile, et continue en arrière-plan. Une notification Android indique son avancement.")
         } catch (e: Exception) {
             appendMessage("LAUNO", "Impossible de démarrer le téléchargement de Qwen3 : ${e.message ?: "erreur inconnue"}.")
         }
@@ -377,14 +377,14 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     }
                 }
                 val actual = digest.digest().joinToString("") { "%02x".format(it) }
-                if (file.length() > 2_300_000_000L && (QWEN_SHA256.isBlank() || actual == QWEN_SHA256)) {
+                if (file.length() > 1_150_000_000L && (QWEN_SHA256.isBlank() || actual == QWEN_SHA256)) {
                     prefs.edit()
                         .putLong(KEY_QWEN_VERIFIED_LENGTH, file.length())
                         .putLong(KEY_QWEN_VERIFIED_MODIFIED, file.lastModified())
                         .putString("qwen25_local_sha256", actual)
                         .apply()
                     runOnUiThread {
-                        appendMessage("LAUNO", "Qwen3-4B Q4_K_M est téléchargé. Son empreinte SHA-256 a été calculée et enregistrée ; le modèle est prêt.")
+                        appendMessage("LAUNO", "Qwen3-1.7B Q4_K_M est téléchargé. Son empreinte SHA-256 a été calculée et enregistrée ; le modèle est prêt.")
                     }
                 } else {
                     file.delete()
@@ -593,16 +593,16 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     // Le cache SHA-256 sert au suivi du téléchargement, pas à bloquer
                     // l'utilisation du modèle si Android a modifié la date du fichier.
                     val localReady = modelFile != null && modelFile.isFile &&
-                        modelFile.length() > 2_300_000_000L
+                        modelFile.length() > 1_150_000_000L
 
                     // Le téléphone effectue toute l'inférence. Le PC n'est jamais utilisé comme moteur IA.
                     if (localReady && modelFile != null) {
                         try {
-                            val answer = LaunoLlamaRuntime.generate(modelFile.absolutePath, message)
-                            runOnUiThread { if (!isFinishing) replyFromEngine("Téléphone • Qwen3 4B", answer) }
+                            val answer = LaunoLlamaRuntime.generate(modelFile.absolutePath, conversation.text.toString().takeLast(6000))
+                            runOnUiThread { if (!isFinishing) replyFromEngine("Téléphone • Qwen3 1.7B", answer) }
                             return@execute
                         } catch (e: OutOfMemoryError) {
-                            runOnUiThread { if (!isFinishing) reply("La mémoire du téléphone est insuffisante pour charger Qwen3 4B. Ferme quelques applications puis réessaie.") }
+                            runOnUiThread { if (!isFinishing) reply("La mémoire du téléphone est insuffisante pour charger Qwen3 1.7B. Ferme quelques applications puis réessaie.") }
                             return@execute
                         } catch (e: Exception) {
                             runOnUiThread { if (!isFinishing) reply("Le moteur IA local a rencontré une erreur : ${e.message ?: "erreur inconnue"}.") }
@@ -610,7 +610,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                         }
                     }
                     runOnUiThread {
-                        if (!isFinishing) reply("Qwen3 4B n'est pas encore prêt. Vérifie le téléchargement du modèle sur le téléphone.")
+                        if (!isFinishing) reply("Qwen3 1.7B n'est pas encore prêt. Vérifie le téléchargement du modèle sur le téléphone.")
                     }
                 }
             }        }
