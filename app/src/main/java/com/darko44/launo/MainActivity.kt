@@ -73,6 +73,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private var speechRecognizer: SpeechRecognizer? = null
     private var ttsReady = false
     private var listeningActive = false
+    private var listeningStarting = false
     private var restartingListening = false
     private var acceptNextSpeech = false
     private var speechStartToken = 0
@@ -558,15 +559,16 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     "mic" -> {
                         if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                             permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                        } else if (listeningActive) {
+                        } else if (listeningActive || listeningStarting) {
                             listeningActive = false
+                            listeningStarting = false
                             restartingListening = false
-                            speechRecognizer?.stopListening()
+                            speechStartToken++
+                            try { speechRecognizer?.cancel() } catch (_: Exception) {}
                             updateWebVoiceState(false, "Écoute arrêtée.")
                         } else {
                             restartingListening = false
                             acceptNextSpeech = true
-                            updateWebVoiceState(false, "Démarrage du microphone…")
                             startListening()
                         }
                     }
@@ -1478,7 +1480,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             appendMessage("LAUNO", "Aucun service de reconnaissance vocale n'est disponible sur ce téléphone.")
             return
         }
-        if (listeningActive || restartingListening || isFinishing || isDestroyed) return
+        if (listeningActive || listeningStarting || restartingListening || isFinishing || isDestroyed) return
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             appendMessage("LAUNO", "Autorise le microphone dans les paramètres Android pour utiliser la voix.")
             return
@@ -1488,6 +1490,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             recognizer.setRecognitionListener(object : android.speech.RecognitionListener {
                 override fun onReadyForSpeech(params: Bundle?) {
                     speechStartToken++
+                    listeningStarting = false
                     listeningActive = true
                     restartingListening = false
                     runOnUiThread {
@@ -1502,10 +1505,12 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 override fun onBufferReceived(buffer: ByteArray?) {}
                 override fun onEndOfSpeech() {
                     listeningActive = false
+                    listeningStarting = false
                     runOnUiThread { if (!isFinishing) { micButton.text = "🎙"; updateWebVoiceState(false, "Traitement vocal…") } }
                 }
                 override fun onError(error: Int) {
                     listeningActive = false
+                    listeningStarting = false
                     val reason = when (error) {
                         SpeechRecognizer.ERROR_AUDIO -> "erreur audio"
                         SpeechRecognizer.ERROR_CLIENT -> "service vocal interrompu"
@@ -1559,11 +1564,13 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             }
             try {
                 val startToken = ++speechStartToken
+                listeningStarting = true
                 updateWebVoiceState(false, "Connexion au service vocal Android…")
                 recognizer.startListening(intent)
                 window.decorView.postDelayed({
                     if (startToken == speechStartToken && !listeningActive && !isFinishing && !isDestroyed) {
                         listeningActive = false
+                        listeningStarting = false
                         restartingListening = false
                         try { recognizer.cancel(); recognizer.destroy() } catch (_: Exception) {}
                         speechRecognizer = null
@@ -1574,6 +1581,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             } catch (e: Exception) {
                 speechStartToken++
                 listeningActive = false
+                listeningStarting = false
                 restartingListening = false
                 val reason = e.message ?: "service vocal indisponible"
                 updateWebVoiceState(false, "Impossible de démarrer le microphone : $reason")
@@ -1674,7 +1682,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     override fun onDestroy() {
         uiHandler.removeCallbacksAndMessages(null)
         listeningActive = false
+        listeningStarting = false
         restartingListening = false
+        speechStartToken++
         LaunoNeuralVoice.stop()
         speechRecognizer?.destroy()
         speechRecognizer = null
