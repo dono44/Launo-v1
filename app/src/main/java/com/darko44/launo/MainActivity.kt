@@ -392,7 +392,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             gravity = android.view.Gravity.CENTER_VERTICAL
         }
         val logo = TextView(this).apply {
-            text = "◜ LAUNO"
+            text = "LAUNO"
             textSize = 27f
             letterSpacing = 0.04f
             typeface = android.graphics.Typeface.DEFAULT_BOLD
@@ -444,19 +444,25 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         header.addView(clockBox, LinearLayout.LayoutParams(-2, -2))
         root.addView(header, LinearLayout.LayoutParams(-1, dp(68)))
 
-        val stage = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = android.view.Gravity.CENTER
+        val stage = android.widget.FrameLayout(this)
+        face = ParticleFaceView(this).apply {
+            contentDescription = "Grand visage holographique animé de LAUNO"
+            setBackgroundColor(android.graphics.Color.TRANSPARENT)
         }
+        stage.addView(face, android.widget.FrameLayout.LayoutParams(-1, -1))
         val menu = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = android.view.Gravity.CENTER_VERTICAL
             setPadding(0, dp(4), dp(5), dp(4))
+            background = rounded(0x55030817, 18f)
         }
         val menuItems = listOf(
             menuButton("☎", "Appeler un contact") { showCallDialog() },
-            menuButton("SMS", "Envoyer un SMS") { showSmsComposer() },
-            menuButton("♟", "Mes contacts") { showCallDialog() },
+            menuButton("✉", "Envoyer un SMS") { showSmsComposer() },
+            menuButton("♟", "Mes contacts") {
+                try { startActivityForResult(Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI), 4401) }
+                catch (_: Exception) { appendMessage("LAUNO", "Ouverture des contacts impossible.") }
+            },
             menuButton("▤", "Supprimer la conversation") { confirmClearConversation() },
             menuButton("⚙", "Paramètres") { showPcServerSettings() },
             menuButton("ⓘ", "À propos") {
@@ -466,17 +472,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             }
         )
         menuItems.forEachIndexed { index, item ->
-            menu.addView(item, LinearLayout.LayoutParams(-1, dp(48)).apply {
-                if (index > 0) topMargin = dp(8)
-            })
+            menu.addView(item, LinearLayout.LayoutParams(-1, dp(48)).apply { if (index > 0) topMargin = dp(8) })
         }
-        stage.addView(menu, LinearLayout.LayoutParams(dp(116), -1))
-
-        face = ParticleFaceView(this).apply {
-            contentDescription = "Visage holographique animé de LAUNO"
-            setBackgroundColor(android.graphics.Color.TRANSPARENT)
-        }
-        stage.addView(face, LinearLayout.LayoutParams(0, -1, 1f))
+        stage.addView(menu, android.widget.FrameLayout.LayoutParams(dp(124), -2, android.view.Gravity.START or android.view.Gravity.CENTER_VERTICAL).apply { leftMargin = dp(2) })
         root.addView(stage, LinearLayout.LayoutParams(-1, 0, 1f))
 
         val voiceArea = LinearLayout(this).apply {
