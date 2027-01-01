@@ -1536,7 +1536,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     runOnUiThread {
                         if (!isFinishing && !isDestroyed) {
                             micButton.text = "🎙"
-                            updateWebVoiceState(true, "Je t'écoute — dis « Launo » ou « Lono ».")
+                            updateWebVoiceState(true, "Je t'écoute — dis « Launo », « Lono » ou « Nono ».")
                         }
                     }
                 }
@@ -1583,7 +1583,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                         pendingContactChoices.isNotEmpty()
                     acceptNextSpeech = false
                     if (!text.isNullOrBlank() && (expected || WakeWordMatcher.containsWakeWord(text))) {
-                        val command = text.replace(Regex("(?i)\\b(hey|hé|launo|lono)\\b[,\\s]*"), "").trim()
+                        val command = text.replace(Regex("(?i)\\b(hey|hé|launo|lono|nono)\\b[,\\s]*"), "").trim()
                         if (command.isBlank()) {
                             acceptNextSpeech = true
                             reply("Oui, je t'écoute.")
