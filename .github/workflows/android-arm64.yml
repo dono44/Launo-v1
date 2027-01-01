@@ -8,6 +8,7 @@ on:
       - integration-launo-complete
       - launo-1.9-ecran-permissions
       - launo-1.9.2-sms-appels
+      - launo-1.9.5-visage-particules
 
 permissions:
   contents: read
