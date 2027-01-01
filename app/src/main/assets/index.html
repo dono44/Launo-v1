@@ -57,7 +57,7 @@ function buildFace(){
  for(let i=0;i<1050;i++){const y=rand(.455,.595),v=(y-.455)/.14;add(.625+rand(-1,1)*(.004+v*.018),y,7,.8);}
  for(let i=0;i<260;i++){const s=R()<.5?-1:1;add(.625+s*rand(.012,.036),rand(.574,.598),7,.8);}
  // Lèvres dessinées selon un arc de Cupidon et une lèvre inférieure plus pleine.
- for(let i=0;i<1250;i++){const u=rand(-1,1),x=.625+u*.085,edge=Math.abs(u),upper=.632-.012*(1-edge)+.008*Math.exp(-((edge-.25)*9)**2),lower=.642+.018*(1-edge);add(x,(R()<.52?upper:lower)+rand(-.004,.004),8,1);}
+ for(let i=0;i<1250;i++){const u=rand(-1,1),x=.625+u*.085,edge=Math.abs(u),upper=.632-.012*(1-edge)+.008*Math.exp(-(((edge-.25)*9)**2)),lower=.642+.018*(1-edge);add(x,(R()<.52?upper:lower)+rand(-.004,.004),8,1);}
  // Pommettes, menton, cou et épaules.
  for(let i=0;i<1800;i++){const s=R()<.5?-1:1;add(.625+s*rand(.13,.22),rand(.52,.63),9,.8);}
  for(let i=0;i<1700;i++){const y=rand(.78,.98),x=.625+rand(-1,1)*(.10+(y-.78)*.55);add(x,y,10,.85);}
@@ -69,7 +69,7 @@ function draw(now){requestAnimationFrame(draw);if(now-lastFrame<33)return;lastFr
  const glow=ctx.createRadialGradient(cx,cy,rx*.08,cx,cy,rx*1.45);glow.addColorStop(0,'rgba(24,113,220,.19)');glow.addColorStop(.52,'rgba(92,50,190,.10)');glow.addColorStop(1,'rgba(0,0,0,0)');ctx.fillStyle=glow;ctx.fillRect(0,0,w,h);
  // Les points sont rendus par lots de couleur pour limiter les changements d'état Canvas.
  for(let z=0;z<12;z++){ctx.fillStyle=['rgba(157,111,255,.82)','rgba(80,218,255,.8)','rgba(176,139,255,.86)','rgba(255,215,244,.9)','rgba(69,224,255,.96)','rgba(8,20,45,.96)','rgba(255,218,246,.9)','rgba(169,230,255,.9)','rgba(255,119,201,.95)','rgba(255,164,218,.8)','rgba(74,169,255,.7)','rgba(100,218,255,.48)'][z];ctx.beginPath();
- for(const p of dots){if(p.z!==z)continue;const drift=Math.sin(t*p.speed+p.p)*(z===0?2.4:1.05),px=p.x*w+drift,py=p.y*h+Math.cos(t*.7+p.p)*.9;const blink=(z>=3&&z<=6)?Math.max(.15,1-.86*Math.exp(-((Math.sin(t*.37)*2.1)*12)**2)):1;const rad=p.r*(z===8?1+.13*Math.sin(t*5+p.p):1)*blink;ctx.moveTo(px+rad,py);ctx.arc(px,py,rad,0,TAU);}
+ for(const p of dots){if(p.z!==z)continue;const drift=Math.sin(t*p.speed+p.p)*(z===0?2.4:1.05),px=p.x*w+drift,py=p.y*h+Math.cos(t*.7+p.p)*.9;const blink=(z>=3&&z<=6)?Math.max(.15,1-.86*Math.exp(-(((Math.sin(t*.37)*2.1)*12)**2))):1;const rad=p.r*(z===8?1+.13*Math.sin(t*5+p.p):1)*blink;ctx.moveTo(px+rad,py);ctx.arc(px,py,rad,0,TAU);}
  ctx.fill();}
  // Filaments lumineux très fins qui relient certaines particules des traits du visage.
  ctx.strokeStyle='rgba(78,203,255,.13)';ctx.lineWidth=.55;for(let k=0;k<65;k++){const a=dots[(k*137)%dots.length],b=dots[(k*137+9)%dots.length];if(a&&b&&a.z===b.z&&a.z>=2&&a.z<=8){ctx.beginPath();ctx.moveTo(a.x*w,a.y*h);ctx.lineTo(b.x*w,b.y*h);ctx.stroke();}}
