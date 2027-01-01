@@ -1118,7 +1118,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     restartingListening = false
                     runOnUiThread {
                         if (!isFinishing) {
-                            micButton.text = "🎙 J'ÉCOUTE…"
+                            micButton.text = "🎙"
                             downloadLabel.text = downloadLabel.text.toString().substringBefore("\nÉtat vocal :") + "\nÉtat vocal : écoute active — parle maintenant"
                         }
                     }
@@ -1128,7 +1128,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 override fun onBufferReceived(buffer: ByteArray?) {}
                 override fun onEndOfSpeech() {
                     listeningActive = false
-                    runOnUiThread { if (!isFinishing) micButton.text = "🎙 TRAITEMENT…" }
+                    runOnUiThread { if (!isFinishing) micButton.text = "🎙" }
                 }
                 override fun onError(error: Int) {
                     listeningActive = false
@@ -1144,7 +1144,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     }
                     runOnUiThread {
                         if (!isFinishing) {
-                            micButton.text = "🎙 PARLER"
+                            micButton.text = "🎙"
                             downloadLabel.text = "État vocal : $reason — appuie sur PARLER pour réessayer."
                         }
                     }
