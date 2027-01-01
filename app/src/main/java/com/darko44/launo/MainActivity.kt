@@ -1478,7 +1478,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             val result = try {
                 com.darko44.launo.ai.LaunoWebSearch.search(cleanQuery)
             } catch (e: Exception) {
-                "La recherche Web a échoué : \${e.message ?: "connexion indisponible"}. Vérifie Internet puis réessaie."
+                "La recherche Web a échoué : ${e.message ?: "connexion indisponible"}. Vérifie Internet puis réessaie."
             }
             runOnUiThread {
                 if (!isFinishing && !isDestroyed) appendMessage("LAUNO – Recherche Web", result)
