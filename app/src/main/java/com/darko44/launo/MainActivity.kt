@@ -577,7 +577,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     "clear" -> confirmClearConversation()
                     "music" -> requestMusicLibrary()
                     "notification" -> sendLaunoNotification("LAUNO", "Notification de test : les alertes LAUNO sont actives.")
-                    "settings" -> showPcServerSettings()
+                    "settings" -> showLaunoVoiceSettings()
                     "about" -> AlertDialog.Builder(this@MainActivity)
                         .setTitle("LAUNO v1.10.3")
                         .setMessage("Ton assistante personnelle. IA locale, commandes vocales, appels, SMS et recherches Internet.")
@@ -1333,6 +1333,66 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             }.setPositiveButton("Fermer", null).show()
             appendMessage("LAUNO", "Scan terminé : ${tracks.size} morceaux trouvés. Ta musique reste sur le téléphone.")
         } catch (e: Exception) { appendMessage("LAUNO", "Impossible de scanner la musique : ${e.message ?: "erreur inconnue"}.") }
+    }
+
+    private fun showLaunoVoiceSettings() {
+        val voices = tts?.voices?.filter { it.locale.language.equals("fr", true) }
+            ?.sortedWith(compareBy<android.speech.tts.Voice> { it.isNetworkConnectionRequired }
+                .thenByDescending { it.quality }.thenBy { it.name }) ?: emptyList()
+        val voiceNames = voices.map { it.name + if (it.isNetworkConnectionRequired) " • Internet" else " • hors ligne" }.toTypedArray()
+        val savedVoice = prefs.getString("launo_android_voice_name", "") ?: ""
+        val selectedVoice = voices.indexOfFirst { it.name == savedVoice }.let { if (it >= 0) it else 0 }
+        val engineItems = arrayOf("Voix neuronale LAUNO (Piper)", "Moteur vocal Android")
+        val currentEngine = prefs.getString("launo_voice_engine", "neural") ?: "neural"
+        val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(36, 12, 36, 0) }
+        panel.addView(TextView(this).apply { text = "MOTEUR VOCAL"; textSize = 13f; setPadding(0, 8, 0, 6) })
+        val engineSpinner = android.widget.Spinner(this)
+        engineSpinner.adapter = android.widget.ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, engineItems)
+        engineSpinner.setSelection(if (currentEngine == "android") 1 else 0)
+        panel.addView(engineSpinner)
+        panel.addView(TextView(this).apply { text = "MODÈLE / VOIX"; textSize = 13f; setPadding(0, 18, 0, 6) })
+        val modelItems = if (voiceNames.isEmpty()) arrayOf("Piper français SIWIS medium", "Aucune voix française Android détectée") else arrayOf("Piper français SIWIS medium") + voiceNames
+        val modelSpinner = android.widget.Spinner(this)
+        modelSpinner.adapter = android.widget.ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, modelItems)
+        modelSpinner.setSelection(if (currentEngine == "android") (selectedVoice + 1).coerceAtMost(modelItems.lastIndex) else 0)
+        panel.addView(modelSpinner)
+        engineSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: android.view.View?, position: Int, id: Long) {
+                modelSpinner.setSelection(if (position == 0) 0 else (selectedVoice + 1).coerceAtMost(modelItems.lastIndex))
+            }
+        }
+        panel.addView(TextView(this).apply {
+            text = if (LaunoNeuralVoice.isReady()) "Piper : moteur chargé" else "Piper : modèle non chargé — " + LaunoNeuralVoice.lastError().ifBlank { "téléchargement ou installation nécessaire" }
+            textSize = 12f; setPadding(0, 14, 0, 4)
+        })
+        AlertDialog.Builder(this).setTitle("Voix de LAUNO").setView(panel)
+            .setPositiveButton("Enregistrer") { _, _ ->
+                val engine = if (engineSpinner.selectedItemPosition == 0) "neural" else "android"
+                val chosen = voices.getOrNull((modelSpinner.selectedItemPosition - 1).coerceAtLeast(0))
+                prefs.edit().putString("launo_voice_engine", engine)
+                    .putString("launo_android_voice_name", if (chosen != null) chosen.name else "").apply()
+                if (engine == "android" && chosen != null) try { tts?.voice = chosen } catch (_: Exception) { }
+                appendMessage("LAUNO", if (engine == "neural") "Moteur Piper sélectionné : modèle français SIWIS medium." else "Moteur Android sélectionné : " + (chosen?.name ?: "voix française par défaut") + ".")
+            }
+            .setNeutralButton("Tester la voix") { _, _ ->
+                val engine = if (engineSpinner.selectedItemPosition == 0) "neural" else "android"
+                val chosen = voices.getOrNull((modelSpinner.selectedItemPosition - 1).coerceAtLeast(0))
+                prefs.edit().putString("launo_voice_engine", engine)
+                    .putString("launo_android_voice_name", if (chosen != null) chosen.name else "").apply()
+                if (engine == "android" && chosen != null) try { tts?.voice = chosen } catch (_: Exception) { }
+                speakAsLauno("Bonjour, je suis LAUNO. Voici un test de ma voix.", "launo_voice_test")
+            }
+            .setNegativeButton("Réparer / télécharger Piper") { _, _ ->
+                Thread {
+                    val ready = LaunoNeuralVoice.loadInstalled(this)
+                    runOnUiThread {
+                        if (ready) appendMessage("LAUNO", "Le modèle Piper est déjà installé et chargé.")
+                        else { appendMessage("LAUNO", "Le modèle Piper n'est pas installé. Je relance son téléchargement."); enqueueLaunoVoiceDownload() }
+                    }
+                }.start()
+            }
+            .setNeutralButton("Fermer", null).show()
     }
 
     private fun showPcServerSettings() {
