@@ -104,7 +104,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         private const val KEY_QWEN_VERIFIED_LENGTH = "qwen3_17b_verified_length"
         private const val KEY_QWEN_VERIFIED_MODIFIED = "qwen3_17b_verified_modified"
         private const val QWEN_FILE_NAME = "Qwen3-1.7B-Q4_K_M.gguf"
-        private const val QWEN_URL = "https://huggingface.co/Qwen/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q4_K_M.gguf"
+        private const val QWEN_URL = "https://huggingface.co/ggml-org/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q4_K_M.gguf"
         private const val QWEN_SHA256 = "d2387ca2dbfee2ffabce7120d3770dadca0b293052bc2f0e138fdc940d9bc7b5"
     }
 
@@ -1157,12 +1157,23 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             }
             @Deprecated("Deprecated in Android API")
             override fun onError(id: String?) {
-                runOnUiThread { if (!isFinishing) face.setSpeaking(false) }
+                runOnUiThread {
+                    if (!isFinishing) {
+                        face.setSpeaking(false)
+                        appendMessage("LAUNO", "La synthèse vocale Android a rencontré une erreur. Vérifie que le moteur de synthèse vocale et une voix française sont installés.")
+                        startListening()
+                    }
+                }
+            }
+            override fun onError(id: String?, errorCode: Int) {
+                onError(id)
             }
         })
         val result = tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
         if (result == TextToSpeech.ERROR) {
             face.setSpeaking(false)
+            appendMessage("LAUNO", "Impossible de lire la réponse à voix haute. Vérifie le moteur vocal Android et le volume multimédia.")
+            startListening()
         }
     }
 
@@ -1427,12 +1438,32 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     override fun onInit(status: Int) {
         if (status == TextToSpeech.SUCCESS) {
-            val languageResult = tts?.setLanguage(Locale.FRANCE) ?: TextToSpeech.LANG_NOT_SUPPORTED
+            val frenchLocale = Locale("fr", "FR")
+            val languageResult = tts?.setLanguage(frenchLocale) ?: TextToSpeech.LANG_NOT_SUPPORTED
             ttsReady = languageResult != TextToSpeech.LANG_MISSING_DATA && languageResult != TextToSpeech.LANG_NOT_SUPPORTED
+            if (ttsReady) {
+                // Privilégie une voix française téléchargée, utilisable hors ligne.
+                val frenchVoice = tts?.voices
+                    ?.filter { it.locale.language.equals("fr", ignoreCase = true) }
+                    ?.sortedWith(compareBy<android.speech.tts.Voice> { it.isNetworkConnectionRequired }
+                        .thenByDescending { it.quality }
+                        .thenBy { !it.locale.country.equals("FR", ignoreCase = true) })
+                    ?.firstOrNull()
+                if (frenchVoice != null) tts?.voice = frenchVoice
+                tts?.setSpeechRate(0.96f)
+                tts?.setPitch(1.04f)
+            }
             if (ttsReady && ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
                 startListening()
             } else if (!ttsReady) {
-                runOnUiThread { if (!isFinishing) appendMessage("LAUNO", "La voix française n'est pas installée dans le moteur vocal Android.") }
+                runOnUiThread {
+                    if (!isFinishing) {
+                        appendMessage("LAUNO", "Aucune voix française n'est installée. Ouvre les paramètres Android > Système > Langues et saisie > Synthèse vocale, puis télécharge une voix française.")
+                        try { startActivity(Intent("com.android.settings.TTS_SETTINGS")) } catch (_: Exception) {
+                            try { startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)) } catch (_: Exception) { }
+                        }
+                    }
+                }
             }
         } else {
             runOnUiThread { if (!isFinishing) appendMessage("LAUNO", "Le moteur vocal Android n'a pas démarré.") }
