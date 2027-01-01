@@ -1131,7 +1131,6 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     runOnUiThread {
                         if (!isFinishing) {
                             micButton.text = "🎙"
-                            updateWebVoiceState(true, "Écoute active — parle maintenant")
                         }
                     }
                 }
@@ -1140,7 +1139,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 override fun onBufferReceived(buffer: ByteArray?) {}
                 override fun onEndOfSpeech() {
                     listeningActive = false
-                    runOnUiThread { if (!isFinishing) { micButton.text = "🎙"; updateWebVoiceState(false, "Traitement vocal…") } }
+                    runOnUiThread { if (!isFinishing) micButton.text = "🎙" }
                 }
                 override fun onError(error: Int) {
                     listeningActive = false
@@ -1157,7 +1156,6 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     runOnUiThread {
                         if (!isFinishing) {
                             micButton.text = "🎙"
-                            updateWebVoiceState(false, reason)
                         }
                     }
                     if (!isFinishing && !isDestroyed && error != SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS &&
@@ -1200,7 +1198,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun reply(message: String) {
-        if (::micButton.isInitialized) micButton.text = "🎙"\n        updateWebVoiceState(false, "LAUNO répond…")
+        if (::micButton.isInitialized) micButton.text = "🎙"
         appendMessage("LAUNO", message)
         speakAsLauno(message, "launo_reply")
     }
