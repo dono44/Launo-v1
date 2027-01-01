@@ -1203,9 +1203,11 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             }
             startActivity(intent)
             appendMessage("LAUNO", "J'appelle " + contact.name + ".")
+            pendingCallContact = null
         } catch (e: Exception) {
+            pendingCallContact = null
             appendMessage("LAUNO", "Impossible de lancer l'appel : " + (e.message ?: "erreur inconnue"))
-        } finally { pendingCallContact = null }
+        }
     }
 
     private val callPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
