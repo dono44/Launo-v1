@@ -1370,7 +1370,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             }
             if (tracks.isEmpty()) { AlertDialog.Builder(this).setTitle("Ma musique").setMessage("Aucun fichier musical trouvé sur le téléphone.").setPositiveButton("OK", null).show(); return }
             AlertDialog.Builder(this).setTitle("Ma musique • ${tracks.size} morceaux").setItems(tracks.map { it.second }.toTypedArray()) { _, which ->
-                try { val play = Intent(Intent.ACTION_VIEW).setDataAndType(tracks[which].first, "audio/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION); startActivity(Intent.createChooser(play, "Lire avec")) }
+                try { val play = Intent(Intent.ACTION_VIEW).setDataAndType(tracks[which].first, "audio/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION); startActivity(play) }
                 catch (_: Exception) { appendMessage("LAUNO", "Aucune application de lecture audio disponible.") }
             }.setPositiveButton("Fermer", null).show()
             appendMessage("LAUNO", "Scan terminé : ${tracks.size} morceaux trouvés. Ta musique reste sur le téléphone.")
