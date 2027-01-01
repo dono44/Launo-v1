@@ -2,6 +2,7 @@ package com.darko44.launo
 
 import com.darko44.launo.voice.WakeWordMatcher
 import com.darko44.launo.voice.LaunoNeuralVoice
+import com.darko44.launo.voice.FilteredAudioInput
 import com.darko44.launo.ui.ParticleFaceView
 import com.darko44.launo.ai.LaunoLlamaRuntime
 
@@ -73,6 +74,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private var currentDownloadSpeed = 0L
     private var tts: TextToSpeech? = null
     private var speechRecognizer: SpeechRecognizer? = null
+    private var filteredAudioInput: FilteredAudioInput? = null
     private var ttsReady = false
     private var listeningActive = false
     private var listeningStarting = false
@@ -1546,11 +1548,13 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 override fun onEndOfSpeech() {
                     listeningActive = false
                     listeningStarting = false
+                    stopFilteredAudioInput()
                     runOnUiThread { if (!isFinishing) { micButton.text = "🎙"; updateWebVoiceState(false, "Traitement vocal…") } }
                 }
                 override fun onError(error: Int) {
                     listeningActive = false
                     listeningStarting = false
+                    stopFilteredAudioInput()
                     val reason = when (error) {
                         SpeechRecognizer.ERROR_AUDIO -> "erreur audio"
                         SpeechRecognizer.ERROR_CLIENT -> "service vocal interrompu"
@@ -1578,6 +1582,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 }
                 override fun onResults(results: Bundle?) {
                     listeningActive = false
+                    stopFilteredAudioInput()
                     val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
                     val expected = acceptNextSpeech || awaitingSmsBody || awaitingSmsConfirmation ||
                         pendingContactChoices.isNotEmpty()
@@ -1612,9 +1617,27 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false)
             }
             try {
+                // Android 13+ lets us supply a filtered PCM stream to SpeechRecognizer.
+                // Older Android versions keep their normal microphone path.
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    try {
+                        stopFilteredAudioInput()
+                        val filtered = FilteredAudioInput.create(this)
+                        filtered.start()
+                        filteredAudioInput = filtered
+                        intent.putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, filtered.recognizerInput)
+                        intent.putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_CHANNEL_COUNT, 1)
+                        intent.putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_ENCODING, android.media.AudioFormat.ENCODING_PCM_16BIT)
+                        intent.putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_SAMPLING_RATE, FilteredAudioInput.SAMPLE_RATE)
+                        updateWebVoiceState(false, "Microphone actif — réduction du bruit ambiant…")
+                    } catch (filterError: Exception) {
+                        stopFilteredAudioInput()
+                        appendMessage("LAUNO", "Le filtre micro n'est pas disponible sur cet appareil : ${filterError.message ?: "filtre indisponible"}. J'utilise le microphone Android standard.")
+                    }
+                }
                 val startToken = ++speechStartToken
                 listeningStarting = true
-                updateWebVoiceState(false, "Connexion au service vocal Android…")
+                if (filteredAudioInput == null) updateWebVoiceState(false, "Connexion au service vocal Android…")
                 recognizer.startListening(intent)
                 window.decorView.postDelayed({
                     if (startToken == speechStartToken && !listeningActive && !isFinishing && !isDestroyed) {
@@ -1637,6 +1660,12 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 appendMessage("LAUNO", "Impossible de démarrer l'écoute vocale : $reason. Vérifie le service de reconnaissance vocale Android.")
             }
         }
+    }
+
+    private fun stopFilteredAudioInput() {
+        val active = filteredAudioInput
+        filteredAudioInput = null
+        try { active?.stop() } catch (_: Exception) { }
     }
 
     private fun reply(message: String) {
@@ -1734,6 +1763,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         listeningStarting = false
         restartingListening = false
         speechStartToken++
+        stopFilteredAudioInput()
         LaunoNeuralVoice.stop()
         speechRecognizer?.destroy()
         speechRecognizer = null
