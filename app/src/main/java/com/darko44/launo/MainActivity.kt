@@ -575,8 +575,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 confirmClearConversation()
                 return
             }
-            lower.startsWith("appelle ") || lower.startsWith("appeler ") || lower.startsWith("téléphone ") || lower.startsWith("telephone ") -> {
-                val contactName = message.replace(Regex("(?i)^(appelle|appeler|téléphone|telephone)\\s*"), "").trim()
+            lower.startsWith("appelle ") || lower.startsWith("apelle ") || lower.startsWith("appeler ") || lower.startsWith("téléphone ") || lower.startsWith("telephone ") -> {
+                val contactName = message.replace(Regex("(?i)^(appelle|apelle|appeler|téléphone|telephone)\\s*"), "").trim()
                 if (contactName.matches(Regex("[+0-9() .-]{5,}"))) showCallDialog(contactName)
                 else requestContactAction(contactName, "call")
                 return
