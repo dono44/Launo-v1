@@ -1,4 +1,4 @@
-name: Build LAUNO Android ARM64 (1.10.1 - V56)
+name: Build LAUNO Android ARM64 (1.10.2 - V57)
 
 on:
   workflow_dispatch:
@@ -49,7 +49,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: launo-1.10.1-v56-arm64
+          name: launo-1.10.2-v57-arm64
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
