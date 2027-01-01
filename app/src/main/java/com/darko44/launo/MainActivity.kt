@@ -16,6 +16,7 @@ import android.database.Cursor
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.ContactsContract
+import android.provider.MediaStore
 import android.telephony.SmsManager
 import android.provider.CalendarContract
 import android.app.DatePickerDialog
@@ -95,8 +96,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         private const val KEY_QWEN_DOWNLOAD_ID = "qwen3_4b_download_id"
         private const val KEY_QWEN_VERIFIED_LENGTH = "qwen3_4b_verified_length"
         private const val KEY_QWEN_VERIFIED_MODIFIED = "qwen3_4b_verified_modified"
-        private const val QWEN_FILE_NAME = "Qwen3-4B-Instruct-Q4_K_M.gguf"
-        private const val QWEN_URL = "https://huggingface.co/Qwen/Qwen3-4B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf"
+        private const val QWEN_FILE_NAME = "Qwen3-4B-Q4_K_M.gguf"
+        private const val QWEN_URL = "https://huggingface.co/Qwen/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_K_M.gguf"
         private const val QWEN_SHA256 = ""
     }
 
@@ -116,6 +117,11 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             pendingContactBody = ""
             if (granted && action != null) resolveContactAndContinue(name, action, body)
             else appendMessage("LAUNO", "L'accès aux contacts a été refusé. Autorise-le dans les paramètres Android pour utiliser les noms de tes contacts.")
+        }
+
+    private val musicPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted) openMusicLibrary() else appendMessage("LAUNO", "L'accès aux fichiers audio a été refusé.")
         }
 
     private val calendarPermissionLauncher =
@@ -222,7 +228,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 .setDestinationInExternalFilesDir(this, Environment.DIRECTORY_DOWNLOADS, QWEN_FILE_NAME)
             val id = downloadManager.enqueue(request)
             prefs.edit().putLong(KEY_QWEN_DOWNLOAD_ID, id).apply()
-            appendMessage("LAUNO", "Je télécharge automatiquement Qwen3-4B Q4_K_M (environ 490 Mo). Le téléchargement utilise le Wi-Fi ou les données mobiles (4G/5G), même sur réseau mobile, et continue en arrière-plan. Une notification Android indique son avancement.")
+            appendMessage("LAUNO", "Je télécharge automatiquement Qwen3-4B Q4_K_M (environ 2,5 Go). Le téléchargement utilise le Wi-Fi ou les données mobiles (4G/5G), même sur réseau mobile, et continue en arrière-plan. Une notification Android indique son avancement.")
         } catch (e: Exception) {
             appendMessage("LAUNO", "Impossible de démarrer le téléchargement de Qwen3 : ${e.message ?: "erreur inconnue"}.")
         }
@@ -408,9 +414,10 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                         }
                     }
                     "clear" -> confirmClearConversation()
+                    "music" -> requestMusicLibrary()
                     "settings" -> showPcServerSettings()
                     "about" -> AlertDialog.Builder(this@MainActivity)
-                        .setTitle("LAUNO v1.10.0")
+                        .setTitle("LAUNO v1.10.3")
                         .setMessage("Ton assistante personnelle. IA locale, commandes vocales, appels, SMS et recherches Internet.")
                         .setPositiveButton("Fermer", null).show()
                 }
@@ -879,9 +886,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             value.contains("quelle heure") || value.contains("heure est-il") ->
                 "Je ne peux pas lire l'heure pour le moment. Active l'accès à l'horloge de ton téléphone."
             value.contains("aide") || value.contains("que peux-tu faire") ->
-                "Je peux écouter ta voix, répondre aux salutations et lancer une recherche Internet. Pour les conversations avancées, connecte le PC ou termine le téléchargement du modèle."
+                "Je peux écouter ta voix, répondre aux salutations et lancer une recherche Internet. Pour les conversations avancées, termine le téléchargement du modèle local Qwen3."
             else ->
-                "Je t'ai entendue. Pour répondre à cette demande, j'ai besoin du PC GPU ou du modèle local Qwen3. Tu peux continuer à utiliser mes fonctions simples pendant ce temps."
+                "Je t'ai entendue. Pour répondre à cette demande, j'ai besoin du modèle local Qwen3. Tu peux continuer à utiliser mes fonctions simples pendant ce temps."
         }
     }
 
@@ -913,6 +920,39 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private fun replyFromEngine(engine: String, message: String) {
         appendMessage("LAUNO [$engine]", message)
         speakAsLauno(message, "launo_reply_" + engine)
+    }
+
+    private fun requestMusicLibrary() {
+        val permission = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
+        if (ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED) openMusicLibrary() else musicPermissionLauncher.launch(permission)
+    }
+
+    private fun openMusicLibrary() {
+        val collection = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+        val projection = arrayOf(MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE, MediaStore.Audio.Media.ARTIST, MediaStore.Audio.Media.ALBUM)
+        val tracks = mutableListOf<Pair<Uri, String>>()
+        try {
+            contentResolver.query(collection, projection, "${MediaStore.Audio.Media.IS_MUSIC} != 0", null, "${MediaStore.Audio.Media.TITLE} COLLATE NOCASE ASC")?.use { cursor ->
+                val idCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
+                val titleCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
+                val artistCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
+                val albumCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
+                while (cursor.moveToNext()) {
+                    val id = cursor.getLong(idCol)
+                    val title = cursor.getString(titleCol)?.takeIf { it.isNotBlank() } ?: "Titre inconnu"
+                    val artist = cursor.getString(artistCol)?.takeIf { it.isNotBlank() && it != "<unknown>" } ?: "Artiste inconnu"
+                    val album = cursor.getString(albumCol)?.takeIf { it.isNotBlank() && it != "<unknown>" } ?: ""
+                    val uri = Uri.withAppendedPath(collection, id.toString())
+                    tracks.add(uri to if (album.isBlank()) "$title — $artist" else "$title — $artist\n$album")
+                }
+            }
+            if (tracks.isEmpty()) { AlertDialog.Builder(this).setTitle("Ma musique").setMessage("Aucun fichier musical trouvé sur le téléphone.").setPositiveButton("OK", null).show(); return }
+            AlertDialog.Builder(this).setTitle("Ma musique • ${tracks.size} morceaux").setItems(tracks.map { it.second }.toTypedArray()) { _, which ->
+                try { val play = Intent(Intent.ACTION_VIEW).setDataAndType(tracks[which].first, "audio/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION); startActivity(Intent.createChooser(play, "Lire avec")) }
+                catch (_: Exception) { appendMessage("LAUNO", "Aucune application de lecture audio disponible.") }
+            }.setPositiveButton("Fermer", null).show()
+            appendMessage("LAUNO", "Scan terminé : ${tracks.size} morceaux trouvés. Ta musique reste sur le téléphone.")
+        } catch (e: Exception) { appendMessage("LAUNO", "Impossible de scanner la musique : ${e.message ?: "erreur inconnue"}.") }
     }
 
     private fun showPcServerSettings() {
