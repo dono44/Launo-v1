@@ -1222,8 +1222,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     listeningActive = true
                     restartingListening = false
                     runOnUiThread {
-                        if (!isFinishing) {
+                        if (!isFinishing && !isDestroyed) {
                             micButton.text = "🎙"
+                            updateWebVoiceState(true, "Je t'écoute — dis « Launo » ou « Lono ».")
                         }
                     }
                 }
@@ -1247,8 +1248,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                         else -> "erreur vocale $error"
                     }
                     runOnUiThread {
-                        if (!isFinishing) {
+                        if (!isFinishing && !isDestroyed) {
                             micButton.text = "🎙"
+                            updateWebVoiceState(false, "Microphone : $reason. Je relance l'écoute…")
                         }
                     }
                     if (!isFinishing && !isDestroyed && error != SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS &&
@@ -1291,7 +1293,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             } catch (e: Exception) {
                 listeningActive = false
                 restartingListening = false
-                appendMessage("LAUNO", "Impossible de démarrer l'écoute vocale : ${e.message ?: "service vocal indisponible"}. Vérifie le service de reconnaissance vocale Android.")
+                val reason = e.message ?: "service vocal indisponible"
+                updateWebVoiceState(false, "Impossible de démarrer le microphone : $reason")
+                appendMessage("LAUNO", "Impossible de démarrer l'écoute vocale : $reason. Vérifie le service de reconnaissance vocale Android.")
             }
         }
     }
