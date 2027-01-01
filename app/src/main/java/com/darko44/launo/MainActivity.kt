@@ -1219,14 +1219,25 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         listeningActive = false
         face.setSpeaking(true)
         if (LaunoNeuralVoice.isReady()) {
-            val started = LaunoNeuralVoice.speak(message) {
-                if (!isFinishing && !isDestroyed) {
-                    face.setSpeaking(false)
-                    startListening()
+            val started = LaunoNeuralVoice.speak(message) { success ->
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        if (success) {
+                            face.setSpeaking(false)
+                            startListening()
+                        } else {
+                            appendMessage("LAUNO", "La voix neuronale n'a pas pu produire de son : ${LaunoNeuralVoice.lastError()}. Je tente le moteur vocal de secours.")
+                            speakWithAndroidFallback(message, utteranceId)
+                        }
+                    }
                 }
             }
             if (started) return
         }
+        speakWithAndroidFallback(message, utteranceId)
+    }
+
+    private fun speakWithAndroidFallback(message: String, utteranceId: String) {
         tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(id: String?) {
                 runOnUiThread { if (!isFinishing) face.setSpeaking(true) }
@@ -1244,19 +1255,17 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 runOnUiThread {
                     if (!isFinishing) {
                         face.setSpeaking(false)
-                        appendMessage("LAUNO", "La synthèse vocale Android a rencontré une erreur. Vérifie que le moteur de synthèse vocale et une voix française sont installés.")
+                        appendMessage("LAUNO", "Le moteur vocal de secours n'a pas réussi à lire le texte. Vérifie le volume multimédia et la synthèse vocale Android.")
                         startListening()
                     }
                 }
             }
-            override fun onError(id: String?, errorCode: Int) {
-                onError(id)
-            }
+            override fun onError(id: String?, errorCode: Int) = onError(id)
         })
         val result = tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
-        if (result == TextToSpeech.ERROR) {
+        if (result == TextToSpeech.ERROR || result == null) {
             face.setSpeaking(false)
-            appendMessage("LAUNO", "Impossible de lire la réponse à voix haute. Vérifie le moteur vocal Android et le volume multimédia.")
+            appendMessage("LAUNO", "Impossible de démarrer la lecture audio. Vérifie le volume multimédia et le moteur vocal Android.")
             startListening()
         }
     }
