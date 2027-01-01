@@ -42,6 +42,7 @@ android {
     buildTypes {
         debug {
             versionNameSuffix = "-debug"
+            signingConfig = signingConfigs.getByName("launoStable")
         }
         release {
             isMinifyEnabled = false
