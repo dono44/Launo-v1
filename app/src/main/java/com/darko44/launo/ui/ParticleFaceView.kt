@@ -164,20 +164,23 @@ class ParticleFaceView(context: Context) : View(context) {
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
 
-        val side = min(w, h) * 0.98f
-        val left = (w - side) / 2f
-        val top = (h - side) / 2f
-        val cx = left + side / 2f
-        val cy = top + side / 2f
+        // Portrait plein cadre : largeur et hauteur sont mises à l'échelle séparément.
+        val sideX = w * 0.98f
+        val sideY = h * 0.98f
+        val left = (w - sideX) / 2f
+        val top = (h - sideY) / 2f
+        val cx = left + sideX / 2f
+        val cy = top + sideY / 2f
+        val haloRadius = min(sideX, sideY) * 0.52f
 
         // Halo profond derrière le visage.
         paint.style = Paint.Style.FILL
         paint.shader = RadialGradient(
-            cx, cy, side * 0.52f,
+            cx, cy, haloRadius,
             intArrayOf(0x443B62FF, 0x22201965, 0x00080C16),
             floatArrayOf(0f, 0.68f, 1f), Shader.TileMode.CLAMP
         )
-        canvas.drawCircle(cx, cy, side * 0.52f, paint)
+        canvas.drawOval(RectF(cx - haloRadius, cy - haloRadius * 1.12f, cx + haloRadius, cy + haloRadius * 1.12f), paint)
         paint.shader = null
 
         val blinkWave = max(
@@ -202,8 +205,8 @@ class ParticleFaceView(context: Context) : View(context) {
                 yNorm = 0.638f + (dot.y - 0.638f) * mouthPulse
             }
 
-            val px = cx + (xNorm - 0.5f) * side
-            val py = top + yNorm * side
+            val px = left + xNorm * sideX
+            val py = top + yNorm * sideY
             val shimmer = 0.5f + 0.5f * sin(time * 2.1f + dot.phase)
             val color = when (dot.zone) {
                 2, 3, 6 -> 0xFFFFD8F4.toInt()
@@ -231,14 +234,14 @@ class ParticleFaceView(context: Context) : View(context) {
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = 1f
         canvas.drawOval(
-            RectF(cx - side * 0.35f, top + side * 0.105f,
-                cx + side * 0.35f, top + side * 0.91f), paint
+            RectF(cx - sideX * 0.35f, top + sideY * 0.105f,
+                cx + sideX * 0.35f, top + sideY * 0.91f), paint
         )
         paint.color = 0x447F65FF
         paint.strokeWidth = 0.7f
         canvas.drawOval(
-            RectF(cx - side * 0.39f, top + side * 0.08f,
-                cx + side * 0.39f, top + side * 0.94f), paint
+            RectF(cx - sideX * 0.39f, top + sideY * 0.08f,
+                cx + sideX * 0.39f, top + sideY * 0.94f), paint
         )
         paint.style = Paint.Style.FILL
     }
