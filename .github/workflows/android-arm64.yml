@@ -1,4 +1,4 @@
-name: Build LAUNO Android ARM64 (1.9.4 - V49 compatible)
+name: Build LAUNO Android ARM64 (1.9.5 - V50)
 
 on:
   workflow_dispatch:
