@@ -53,11 +53,43 @@ html,body,.app{min-height:100%;min-height:100dvh}
 @media (max-width:360px){.menu{left:2%;right:2%;gap:6px}.menu button{min-width:82px;padding:6px 7px;font-size:10px}.menu .ico{flex-basis:18px;font-size:16px}}
 @media (prefers-reduced-motion:reduce){.mic.listening{animation:none}}
 
+
+/* Barre d'icônes latérale restaurée */
+.menu{
+ position:absolute;z-index:6;left:max(8px,env(safe-area-inset-left));right:auto;
+ top:50%;bottom:auto;transform:translateY(-50%);
+ width:58px;max-width:58px;max-height:calc(100% - 18px);
+ display:flex;flex-direction:column;align-items:center;gap:8px;
+ overflow-y:auto;overflow-x:hidden;padding:7px 3px;
+ background:rgba(3,10,27,.56);border:1px solid #3479bb55;border-radius:20px;
+ backdrop-filter:blur(12px);scrollbar-width:none;
+}
+.menu::-webkit-scrollbar{display:none}
+.menu button{
+ flex:0 0 48px;width:48px;min-width:48px;max-width:48px;height:48px;min-height:48px;
+ padding:0;display:flex;align-items:center;justify-content:center;text-align:center;
+ border-radius:15px;border:1px solid #3479bb99;background:linear-gradient(135deg,rgba(13,28,61,.98),rgba(7,14,34,.96));
+ box-shadow:0 4px 14px #0005,inset 0 1px #ffffff12;
+}
+.menu .ico{flex:0 0 auto;width:auto;font-size:23px;line-height:1}
+.menu button span:not(.ico){display:none}
+#face{inset:0 0 0 34px;width:calc(100% - 34px);height:100%}
+@media (orientation:landscape){
+ .menu{left:max(8px,env(safe-area-inset-left));right:auto;top:50%;bottom:auto;width:58px;max-width:58px;max-height:calc(100% - 18px);flex-direction:column;overflow-y:auto;overflow-x:hidden}
+ .menu button{width:48px;min-width:48px;max-width:48px;min-height:48px;flex:0 0 48px}
+ #face{inset:0 0 0 34px;width:calc(100% - 34px);height:100%}
+}
+@media (max-height:560px){
+ .menu{gap:5px;width:52px;max-width:52px}
+ .menu button{width:42px;min-width:42px;max-width:42px;height:42px;min-height:42px;flex-basis:42px}
+ .menu .ico{font-size:20px}
+}
+
 </style></head><body><div class="app">
 <header class="top"><div><div class="brand">LAUNO</div><div class="version">v1.14.0 · ARM64</div></div><div><div class="clock" id="clock">--:--</div><div class="date" id="date">--</div></div></header>
 <main class="middle"><canvas id="face" aria-label="Visage féminin holographique réaliste de LAUNO"></canvas>
 <nav class="menu">
-<button onclick="act('call')"><span class="ico">☎</span><span>Appeler<br>un contact</span></button>
+<button onclick="act('call')"><span class="ico">☎</span><span>Appeler un contact</span></button>
 <button onclick="act('sms')"><span class="ico">▣</span><span>Envoyer un SMS</span></button>
 
 <button onclick="act('contacts')"><span class="ico">♟</span><span>Mes contacts</span></button>
