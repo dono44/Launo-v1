@@ -1638,7 +1638,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                         pendingContactChoices.isNotEmpty()
                     acceptNextSpeech = false
                     if (!text.isNullOrBlank() && (expected || WakeWordMatcher.containsWakeWord(text))) {
-                        val command = text.replace(Regex("(?i)\\b(hey|hé|launo|lono|nono)\\b[,\\s]*"), "").trim()
+                        val command = WakeWordMatcher.removeWakeWord(text.replace(Regex("(?i)^\\s*(hey|hé)\\b[,\\s]*"), ""))
                         if (command.isBlank()) {
                             acceptNextSpeech = true
                             reply("Oui, je t'écoute.")
