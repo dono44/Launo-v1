@@ -1388,7 +1388,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             musicIndex = -1
             playNextTrack()
             appendMessage("LAUNO", "Lecture aléatoire activée : \${tracks.size} morceaux. Dis pause, reprends, suivant ou précédent.")
-        } catch (e: Exception) { appendMessage("LAUNO", "Impossible de scanner la musique : \${e.message ?: "erreur inconnue"}.") }
+        } catch (e: Exception) { appendMessage("LAUNO", "Impossible de scanner la musique : ${e.message ?: "erreur inconnue"}.") }
     }
 
     private fun playTrack(index: Int) {
@@ -1403,7 +1403,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 setOnErrorListener { _, _, _ -> playNextTrack(); true }
                 prepareAsync()
             }
-        } catch (e: Exception) { reply("Erreur de lecture : \${e.message ?: "inconnue"}") }
+        } catch (e: Exception) { reply("Erreur de lecture : ${e.message ?: "inconnue"}") }
     }
 
     private fun playNextTrack() {
@@ -1427,7 +1427,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         val intent = packageManager.getLaunchIntentForPackage(match.activityInfo.packageName)
         if (intent == null) reply("Android ne permet pas de lancer cette application.")
         else try { startActivity(intent); reply("J'ouvre \${match.loadLabel(packageManager)}.") }
-        catch (e: Exception) { reply("Impossible d'ouvrir l'application : \${e.message ?: "erreur Android"}") }
+        catch (e: Exception) { reply("Impossible d'ouvrir l'application : ${e.message ?: "erreur Android"}") }
     }
 
     private fun showLaunoVoiceSettings() {
