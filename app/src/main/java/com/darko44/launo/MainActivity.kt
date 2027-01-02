@@ -81,6 +81,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private var listeningStarting = false
     private var userStoppedListening = false
     private var restartingListening = false
+    private var launoSpeaking = false
+    private var restartGeneration = 0
+    private var consecutiveSpeechErrors = 0
     private var acceptNextSpeech = false
     private var speechStartToken = 0
     private val webExecutor = Executors.newSingleThreadExecutor()
@@ -1301,8 +1304,14 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun speakAsLauno(message: String, utteranceId: String) {
-        // Coupe le micro pendant que LAUNO parle, pour qu'elle ne s'entende pas.
-        speechRecognizer?.cancel()
+        // Coupe proprement l'écoute pendant la synthèse pour éviter l'auto-détection de la voix de LAUNO.
+        launoSpeaking = true
+        restartGeneration++
+        restartingListening = false
+        listeningStarting = false
+        speechStartToken++
+        stopFilteredAudioInput()
+        try { speechRecognizer?.cancel() } catch (_: Exception) { }
         listeningActive = false
         face.setSpeaking(true)
         if ((prefs.getString("launo_voice_engine", "neural") ?: "neural") == "neural" && LaunoNeuralVoice.isReady()) {
@@ -1311,7 +1320,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     if (!isFinishing && !isDestroyed) {
                         if (success) {
                             face.setSpeaking(false)
-                            startListening()
+                            launoSpeaking = false
+                            scheduleListeningRestart(700L)
                         } else {
                             appendMessage("LAUNO", "La voix neuronale n'a pas pu produire de son : ${LaunoNeuralVoice.lastError()}. Je tente le moteur vocal de secours.")
                             speakWithAndroidFallback(message, utteranceId)
@@ -1333,7 +1343,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 runOnUiThread {
                     if (!isFinishing) {
                         face.setSpeaking(false)
-                        startListening()
+                        launoSpeaking = false
+                        scheduleListeningRestart(700L)
                     }
                 }
             }
@@ -1342,8 +1353,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 runOnUiThread {
                     if (!isFinishing) {
                         face.setSpeaking(false)
+                        launoSpeaking = false
                         appendMessage("LAUNO", "Le moteur vocal de secours n'a pas réussi à lire le texte. Vérifie le volume multimédia et la synthèse vocale Android.")
-                        startListening()
+                        scheduleListeningRestart(1000L)
                     }
                 }
             }
@@ -1352,8 +1364,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         val result = tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
         if (result == TextToSpeech.ERROR || result == null) {
             face.setSpeaking(false)
+            launoSpeaking = false
             appendMessage("LAUNO", "Impossible de démarrer la lecture audio. Vérifie le volume multimédia et le moteur vocal Android.")
-            startListening()
+            scheduleListeningRestart(1000L)
         }
     }
 
@@ -1543,7 +1556,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             appendMessage("LAUNO", "Aucun service de reconnaissance vocale n'est disponible sur ce téléphone.")
             return
         }
-        if (userStoppedListening || listeningActive || listeningStarting || restartingListening || isFinishing || isDestroyed) return
+        if (userStoppedListening || launoSpeaking || listeningActive || listeningStarting || restartingListening || isFinishing || isDestroyed) return
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             appendMessage("LAUNO", "Autorise le microphone dans les paramètres Android pour utiliser la voix.")
             return
@@ -1621,13 +1634,22 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                             updateWebVoiceState(false, "Microphone : $reason. Je relance l'écoute…")
                         }
                     }
-                    if (!userStoppedListening && !isFinishing && !isDestroyed && error != SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS &&
-                        error != SpeechRecognizer.ERROR_RECOGNIZER_BUSY) {
-                        restartingListening = true
-                        window.decorView.postDelayed({
-                            restartingListening = false
-                            if (!userStoppedListening && !isFinishing && !isDestroyed) startListening()
-                        }, if (error == SpeechRecognizer.ERROR_CLIENT) 2500L else 1200L)
+                    if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
+                        updateWebVoiceState(false, "Autorisation du microphone nécessaire.")
+                        return
+                    }
+                    if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) {
+                        scheduleListeningRestart(3500L)
+                    } else {
+                        consecutiveSpeechErrors = (consecutiveSpeechErrors + 1).coerceAtMost(5)
+                        val delay = when (error) {
+                            SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> 4500L
+                            SpeechRecognizer.ERROR_NO_MATCH -> 2200L
+                            SpeechRecognizer.ERROR_CLIENT -> 5000L
+                            SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> 6000L
+                            else -> (2500L + consecutiveSpeechErrors * 700L).coerceAtMost(6000L)
+                        }
+                        scheduleListeningRestart(delay)
                     }
                 }
                 override fun onResults(results: Bundle?) {
@@ -1637,14 +1659,15 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     val expected = acceptNextSpeech || awaitingSmsBody || awaitingSmsConfirmation ||
                         pendingContactChoices.isNotEmpty()
                     acceptNextSpeech = false
+                    consecutiveSpeechErrors = 0
                     if (!text.isNullOrBlank() && (expected || WakeWordMatcher.containsWakeWord(text))) {
                         val command = WakeWordMatcher.removeWakeWord(text.replace(Regex("(?i)^\\s*(hey|hé)\\b[,\\s]*"), ""))
                         if (command.isBlank()) {
                             acceptNextSpeech = true
                             reply("Oui, je t'écoute.")
                         } else handleMessage(command)
-                    } else if (!userStoppedListening) {
-                        startListening()
+                    } else {
+                        scheduleListeningRestart(900L)
                     }
                 }
                 override fun onPartialResults(partialResults: Bundle?) {
@@ -1710,6 +1733,25 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 appendMessage("LAUNO", "Impossible de démarrer l'écoute vocale : $reason. Vérifie le service de reconnaissance vocale Android.")
             }
         }
+    }
+
+    /**
+     * Reprise unique et temporisée : évite les boucles de relance du micro
+     * quand Android renvoie plusieurs callbacks de fin/erreur rapprochés.
+     */
+    private fun scheduleListeningRestart(delayMs: Long) {
+        if (userStoppedListening || launoSpeaking || isFinishing || isDestroyed) return
+        restartGeneration++
+        val generation = restartGeneration
+        restartingListening = true
+        uiHandler.postDelayed({
+            if (generation != restartGeneration) return@postDelayed
+            restartingListening = false
+            if (!userStoppedListening && !launoSpeaking && !isFinishing && !isDestroyed &&
+                !listeningActive && !listeningStarting) {
+                startListening()
+            }
+        }, delayMs.coerceAtLeast(800L))
     }
 
     private fun stopFilteredAudioInput() {
@@ -1812,6 +1854,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         listeningActive = false
         listeningStarting = false
         restartingListening = false
+        restartGeneration++
+        launoSpeaking = false
         speechStartToken++
         stopFilteredAudioInput()
         LaunoNeuralVoice.stop()
