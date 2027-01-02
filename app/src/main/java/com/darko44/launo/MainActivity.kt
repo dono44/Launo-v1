@@ -33,6 +33,7 @@ import android.app.role.RoleManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.media.MediaPlayer
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.RecognitionService
@@ -86,6 +87,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private val aiExecutor = Executors.newSingleThreadExecutor()
     private val prefs by lazy { getSharedPreferences("launo_chat", MODE_PRIVATE) }
     private var downloadReceiverRegistered = false
+    private var musicPlayer: MediaPlayer? = null
+    private var musicTracks: MutableList<Pair<Uri, String>> = mutableListOf()
+    private var musicIndex: Int = -1
     private var smsObserver: ContentObserver? = null
     private var lastObservedSmsKey: String = ""
     private var pendingContactAction: String? = null
@@ -733,6 +737,17 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 openCalendarEventEditor(message)
                 return
             }
+            lower in listOf("pause", "pause la musique", "mets en pause", "arrête la musique", "stop musique") -> {
+                if (musicPlayer?.isPlaying == true) { musicPlayer?.pause(); reply("Musique en pause.") } else reply("Aucune musique n'est en cours de lecture.")
+                return
+            }
+            lower in listOf("reprends", "reprends la musique", "reprend la musique", "relance la musique", "lecture") -> {
+                if (musicPlayer != null) { musicPlayer?.start(); reply("Je reprends la musique.") } else requestMusicLibrary()
+                return
+            }
+            lower in listOf("suivant", "morceau suivant", "musique suivante", "piste suivante") -> { playNextTrack(); return }
+            lower in listOf("précédent", "precedent", "morceau précédent", "musique précédente", "piste précédente") -> { playPreviousTrack(); return }
+            lower.startsWith("ouvre ") -> { launchInstalledApp(message.substringAfter("ouvre ").trim()); return }
             lower.contains("musique") || lower.contains("mets un morceau") || lower.contains("lance la musique") || lower.contains("joue de la musique") -> {
                 requestMusicLibrary()
                 return
@@ -1354,30 +1369,65 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     private fun openMusicLibrary() {
         val collection = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
-        val projection = arrayOf(MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE, MediaStore.Audio.Media.ARTIST, MediaStore.Audio.Media.ALBUM)
+        val projection = arrayOf(MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE, MediaStore.Audio.Media.ARTIST)
         val tracks = mutableListOf<Pair<Uri, String>>()
         try {
-            contentResolver.query(collection, projection, "${MediaStore.Audio.Media.IS_MUSIC} != 0", null, "${MediaStore.Audio.Media.TITLE} COLLATE NOCASE ASC")?.use { cursor ->
+            contentResolver.query(collection, projection, "\${MediaStore.Audio.Media.IS_MUSIC} != 0", null, null)?.use { cursor ->
                 val idCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
                 val titleCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
                 val artistCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
-                val albumCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
                 while (cursor.moveToNext()) {
                     val id = cursor.getLong(idCol)
                     val title = cursor.getString(titleCol)?.takeIf { it.isNotBlank() } ?: "Titre inconnu"
                     val artist = cursor.getString(artistCol)?.takeIf { it.isNotBlank() && it != "<unknown>" } ?: "Artiste inconnu"
-                    val album = cursor.getString(albumCol)?.takeIf { it.isNotBlank() && it != "<unknown>" } ?: ""
-                    val uri = Uri.withAppendedPath(collection, id.toString())
-                    tracks.add(uri to if (album.isBlank()) "$title — $artist" else "$title — $artist\n$album")
+                    tracks.add(Uri.withAppendedPath(collection, id.toString()) to "$title — $artist")
                 }
             }
-            if (tracks.isEmpty()) { AlertDialog.Builder(this).setTitle("Ma musique").setMessage("Aucun fichier musical trouvé sur le téléphone.").setPositiveButton("OK", null).show(); return }
-            AlertDialog.Builder(this).setTitle("Ma musique • ${tracks.size} morceaux").setItems(tracks.map { it.second }.toTypedArray()) { _, which ->
-                try { val play = Intent(Intent.ACTION_VIEW).setDataAndType(tracks[which].first, "audio/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION); startActivity(play) }
-                catch (_: Exception) { appendMessage("LAUNO", "Aucune application de lecture audio disponible.") }
-            }.setPositiveButton("Fermer", null).show()
-            appendMessage("LAUNO", "Scan terminé : ${tracks.size} morceaux trouvés. Ta musique reste sur le téléphone.")
-        } catch (e: Exception) { appendMessage("LAUNO", "Impossible de scanner la musique : ${e.message ?: "erreur inconnue"}.") }
+            if (tracks.isEmpty()) { reply("Je n'ai trouvé aucun morceau."); return }
+            musicTracks = tracks
+            musicIndex = -1
+            playNextTrack()
+            appendMessage("LAUNO", "Lecture aléatoire activée : \${tracks.size} morceaux. Dis pause, reprends, suivant ou précédent.")
+        } catch (e: Exception) { appendMessage("LAUNO", "Impossible de scanner la musique : \${e.message ?: "erreur inconnue"}.") }
+    }
+
+    private fun playTrack(index: Int) {
+        if (musicTracks.isEmpty()) { requestMusicLibrary(); return }
+        musicIndex = index.coerceIn(0, musicTracks.lastIndex)
+        try {
+            musicPlayer?.release()
+            musicPlayer = MediaPlayer().apply {
+                setDataSource(this@MainActivity, musicTracks[musicIndex].first)
+                setOnPreparedListener { it.start(); reply("Lecture : \${musicTracks[musicIndex].second}") }
+                setOnCompletionListener { playNextTrack() }
+                setOnErrorListener { _, _, _ -> playNextTrack(); true }
+                prepareAsync()
+            }
+        } catch (e: Exception) { reply("Erreur de lecture : \${e.message ?: "inconnue"}") }
+    }
+
+    private fun playNextTrack() {
+        if (musicTracks.isEmpty()) { requestMusicLibrary(); return }
+        val candidates = musicTracks.indices.filter { it != musicIndex }
+        playTrack(if (candidates.isEmpty()) 0 else candidates.random())
+    }
+
+    private fun playPreviousTrack() {
+        if (musicTracks.isEmpty()) { requestMusicLibrary(); return }
+        playTrack(if (musicIndex <= 0) musicTracks.lastIndex else musicIndex - 1)
+    }
+
+    private fun launchInstalledApp(query: String) {
+        if (query.isBlank()) { reply("Quelle application veux-tu ouvrir ?"); return }
+        val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val match = packageManager.queryIntentActivities(launcher, 0).firstOrNull {
+            it.loadLabel(packageManager).toString().contains(query, true) || it.activityInfo.packageName.contains(query, true)
+        }
+        if (match == null) { reply("Je ne trouve pas l'application « $query »."); return }
+        val intent = packageManager.getLaunchIntentForPackage(match.activityInfo.packageName)
+        if (intent == null) reply("Android ne permet pas de lancer cette application.")
+        else try { startActivity(intent); reply("J'ouvre \${match.loadLabel(packageManager)}.") }
+        catch (e: Exception) { reply("Impossible d'ouvrir l'application : \${e.message ?: "erreur Android"}") }
     }
 
     private fun showLaunoVoiceSettings() {
@@ -1765,6 +1815,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         speechStartToken++
         stopFilteredAudioInput()
         LaunoNeuralVoice.stop()
+        try { musicPlayer?.release() } catch (_: Exception) { }
+        musicPlayer = null
         speechRecognizer?.destroy()
         speechRecognizer = null
         if (downloadReceiverRegistered) unregisterReceiver(qwenDownloadReceiver)
