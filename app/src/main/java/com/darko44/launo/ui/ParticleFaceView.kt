@@ -25,7 +25,7 @@ class ParticleFaceView(context: Context) : View(context) {
         val zone: Int
     )
 
-    private val dots = ArrayList<Dot>(22000)
+    private val dots = ArrayList<Dot>(26000)
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var time = 0f
     private var speaking = false
@@ -54,7 +54,7 @@ class ParticleFaceView(context: Context) : View(context) {
         }
 
         // Chevelure volumineuse : masse, mèches latérales et courbes lumineuses.
-        repeat(6500) {
+        repeat(8200) {
             val side = if (random.nextBoolean()) -1f else 1f
             val y = 0.12f + random.nextFloat() * 0.78f
             val x = 0.5f + side * (0.205f + random.nextFloat() * 0.205f)
@@ -76,63 +76,63 @@ class ParticleFaceView(context: Context) : View(context) {
         repeat(7200) {
             val a = random.nextFloat() * 2f * PI.toFloat()
             val r = sqrt(random.nextFloat())
-            val rawY = sin(a) * 0.34f * r
-            val jaw = 1f - 0.18f * max(0f, rawY / 0.34f)
-            add(0.5f + cos(a) * 0.238f * r * jaw, 0.475f + rawY, 1, 0.72f)
+            val rawY = sin(a) * 0.345f * r
+            val jaw = 1f - 0.23f * max(0f, rawY / 0.345f)
+            add(0.5f + cos(a) * 0.245f * r * jaw, 0.475f + rawY, 1, 0.78f)
         }
 
         // Front et arcades sourcilières.
-        for (cx in listOf(0.402f, 0.598f)) {
+        for (cx in listOf(0.397f, 0.603f)) {
             repeat(520) {
-                val u = (random.nextFloat() - 0.5f) * 0.112f
-                val curve = -0.010f * (1f - abs(u) / 0.056f)
-                add(cx + u, 0.407f + curve + (random.nextFloat() - 0.5f) * 0.012f, 2, 0.9f)
+                val u = (random.nextFloat() - 0.5f) * 0.126f
+                val curve = -0.014f * (1f - abs(u) / 0.063f)
+                add(cx + u, 0.407f + curve + (random.nextFloat() - 0.5f) * 0.010f, 2, 1.02f)
             }
             // Forme en amande des yeux.
             repeat(620) {
                 val t = random.nextFloat() * 2f * PI.toFloat()
-                val x = cx + cos(t) * 0.052f
-                val y = 0.465f + sin(t) * 0.021f * (0.72f + 0.28f * abs(cos(t)))
+                val x = cx + cos(t) * 0.057f
+                val y = 0.465f + sin(t) * 0.024f * (0.70f + 0.30f * abs(cos(t)))
                 add(x, y, 3, 0.95f)
             }
             // Iris, anneau lumineux et pupille.
             repeat(440) {
                 val t = random.nextFloat() * 2f * PI.toFloat()
                 val r = sqrt(random.nextFloat())
-                add(cx + cos(t) * 0.021f * r, 0.466f + sin(t) * 0.016f * r, 4, 1.1f)
+                add(cx + cos(t) * 0.024f * r, 0.466f + sin(t) * 0.018f * r, 4, 1.2f)
             }
             repeat(180) {
                 val t = random.nextFloat() * 2f * PI.toFloat()
-                add(cx + cos(t) * 0.008f, 0.466f + sin(t) * 0.009f, 5, 1.15f)
+                add(cx + cos(t) * 0.009f, 0.466f + sin(t) * 0.010f, 5, 1.28f)
             }
             // Cils supérieurs.
             repeat(130) {
-                val u = random.nextFloat() * 0.105f - 0.052f
-                val y = 0.451f - 0.012f * (1f - abs(u) / 0.052f)
-                add(cx + u, y + random.nextFloat() * 0.006f, 6, 0.75f)
+                val u = random.nextFloat() * 0.116f - 0.058f
+                val y = 0.450f - 0.015f * (1f - abs(u) / 0.058f)
+                add(cx + u, y + random.nextFloat() * 0.006f, 6, 0.88f)
             }
         }
 
         // Nez : arête douce et ailes du nez.
         repeat(540) {
-            val y = 0.485f + random.nextFloat() * 0.115f
-            val width = 0.006f + (y - 0.485f) * 0.16f
+            val y = 0.482f + random.nextFloat() * 0.122f
+            val width = 0.006f + (y - 0.482f) * 0.19f
             add(0.5f + (random.nextFloat() - 0.5f) * width, y, 7, 0.72f)
         }
         repeat(170) {
             val side = if (random.nextBoolean()) -1f else 1f
             add(0.5f + side * (0.018f + random.nextFloat() * 0.014f),
-                0.590f + (random.nextFloat() - 0.5f) * 0.012f, 7, 0.85f)
+                0.596f + (random.nextFloat() - 0.5f) * 0.014f, 7, 0.95f)
         }
 
         // Lèvres dessinées en deux courbes, avec un creux central naturel.
         repeat(850) {
-            val u = (random.nextFloat() - 0.5f) * 0.145f
+            val u = (random.nextFloat() - 0.5f) * 0.158f
             val x = 0.5f + u
-            val shape = abs(u) / 0.0725f
-            val upper = 0.635f - 0.012f * (1f - shape) +
+            val shape = abs(u) / 0.079f
+            val upper = 0.632f - 0.014f * (1f - shape) +
                 0.008f * exp(-((abs(u) - 0.018f) * 150f).pow(2))
-            val lower = 0.641f + 0.017f * (1f - shape)
+            val lower = 0.641f + 0.020f * (1f - shape)
             val y = if (random.nextBoolean()) upper else lower
             add(x, y + (random.nextFloat() - 0.5f) * 0.009f, 9, 0.95f)
         }
@@ -209,14 +209,14 @@ class ParticleFaceView(context: Context) : View(context) {
             val py = top + yNorm * sideY
             val shimmer = 0.5f + 0.5f * sin(time * 2.1f + dot.phase)
             val color = when (dot.zone) {
-                2, 3, 6 -> 0xFFFFD8F4.toInt()
-                4, 5 -> 0xFF55DFFF.toInt()
+                2, 3, 6 -> 0xFFFFD5ED.toInt()
+                4, 5 -> 0xFF62E9FF.toInt()
                 7 -> 0xFFB8E9FF.toInt()
                 8 -> 0xFFB88CFF.toInt()
-                9 -> 0xFFFF83D0.toInt()
-                10 -> 0xFFFFA9DA.toInt()
-                0 -> 0xFF9875FF.toInt()
-                else -> 0xFF55DDF2.toInt()
+                9 -> 0xFFFF8BCB.toInt()
+                10 -> 0xFFFFB4D9.toInt()
+                0 -> 0xFFAA8BFF.toInt()
+                else -> 0xFF72E6F7.toInt()
             }
             paint.color = color
             paint.alpha = (135 + shimmer * 120f).toInt().coerceIn(100, 255)

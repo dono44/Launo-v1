@@ -1,10 +1,12 @@
-name: Build LAUNO Android ARM64 (1.10.0 - V55)
+name: Build LAUNO Android ARM64 (stable signed)
 
 on:
   workflow_dispatch:
   push:
     branches:
       - main
+      - dev
+      - dev1
       - integration-launo-complete
       - launo-1.9-ecran-permissions
       - launo-1.9.2-sms-appels
@@ -42,13 +44,28 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Build debug APK
-        run: gradle --no-daemon assembleDebug
+      - name: Prepare permanent signing key
+        env:
+          LAUNO_KEYSTORE_B64: ${{ secrets.LAUNO_KEYSTORE_B64 }}
+          LAUNO_STORE_PASSWORD: ${{ secrets.LAUNO_STORE_PASSWORD }}
+          LAUNO_KEY_ALIAS: ${{ secrets.LAUNO_KEY_ALIAS }}
+          LAUNO_KEY_PASSWORD: ${{ secrets.LAUNO_KEY_PASSWORD }}
+        run: |
+          test -n "$LAUNO_KEYSTORE_B64" || (echo "Missing LAUNO_KEYSTORE_B64 repository secret" && exit 1)
+          mkdir -p "$RUNNER_TEMP/launo-signing"
+          echo "$LAUNO_KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/launo-signing/launo-upload-key.jks"
+          echo "LAUNO_KEYSTORE_PATH=$RUNNER_TEMP/launo-signing/launo-upload-key.jks" >> "$GITHUB_ENV"
+          echo "LAUNO_STORE_PASSWORD=$LAUNO_STORE_PASSWORD" >> "$GITHUB_ENV"
+          echo "LAUNO_KEY_ALIAS=$LAUNO_KEY_ALIAS" >> "$GITHUB_ENV"
+          echo "LAUNO_KEY_PASSWORD=$LAUNO_KEY_PASSWORD" >> "$GITHUB_ENV"
 
-      - name: Upload APK
+      - name: Build signed release APK
+        run: gradle --no-daemon assembleRelease
+
+      - name: Upload signed APK
         uses: actions/upload-artifact@v4
         with:
-          name: launo-1.10.0-v55-arm64
-          path: app/build/outputs/apk/debug/*.apk
+          name: launo-stable-v61-arm64
+          path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
           retention-days: 14
